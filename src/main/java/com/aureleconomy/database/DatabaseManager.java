@@ -15,7 +15,6 @@ import com.aureleconomy.AurelEconomy;
 import com.aureleconomy.database.impl.Database;
 import com.aureleconomy.database.impl.MySQLDatabase;
 import com.aureleconomy.database.impl.SQLiteDatabase;
-import com.aureleconomy.database.repositories.PlayerRepository;
 import com.aureleconomy.database.schema.AuctionOfferSchema;
 import com.aureleconomy.database.schema.AuctionSchema;
 import com.aureleconomy.database.schema.BuyOrderSchema;
@@ -271,17 +270,6 @@ public class DatabaseManager {
                         + "' for " + settings.getType().getValue() + "!", e);
                 throw e; // Propagate so initialize() returns false instead of silently succeeding
             }
-        }
-    }
-
-    /**
-     * Drops every table. Not called by the plugin — kept for tooling and tests that need a
-     * clean slate.
-     */
-    public void dropTables() throws SQLException {
-        // Reverse order so tables are removed before the ones they reference.
-        for (int i = schemas.size() - 1; i >= 0; i--) {
-            database.execute(schemas.get(i).drop());
         }
     }
 
@@ -694,11 +682,5 @@ public class DatabaseManager {
             return currencies.getKeys(false).iterator().next();
         }
         return configured;
-    }
-
-    // -------------------- Repositories --------------------
-
-    public PlayerRepository players() {
-        return new PlayerRepository(database);
     }
 }

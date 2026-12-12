@@ -17,10 +17,6 @@ public abstract class Schema {
 
     public abstract Table getTable();
 
-    public String drop() {
-        return "DROP TABLE IF EXISTS " + getTable() + ";";
-    }
-
     /** DELETE rather than TRUNCATE — SQLite has no TRUNCATE statement. */
     public String truncate() {
         return "DELETE FROM " + getTable() + ";";

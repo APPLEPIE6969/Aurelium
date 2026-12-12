@@ -1379,6 +1379,16 @@ check(
     and 'syncToConfig' not in read('src/main/java/com/aureleconomy/scanner/CustomItemRegistry.java'),
     'the /customitems command has no delete and the scan never syncs to config',
 )
+check(
+    'dead code: the players repository and dropTables are gone',
+    'dropTables' not in read('src/main/java/com/aureleconomy/database/DatabaseManager.java')
+    and 'PlayerRepository' not in read('src/main/java/com/aureleconomy/database/DatabaseManager.java')
+    and not os.path.exists(os.path.join(
+        ROOT, 'src/main/java/com/aureleconomy/database/repositories'))
+    and 'public String drop()' not in read(
+        'src/main/java/com/aureleconomy/database/schema/Schema.java'),
+    'the repository had no production caller and dropTables had no caller at all',
+)
 
 print()
 print(f'{checks - len(failures)}/{checks} checks passed')

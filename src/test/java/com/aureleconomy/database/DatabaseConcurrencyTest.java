@@ -34,7 +34,6 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.aureleconomy.AurelEconomy;
-import com.aureleconomy.database.repositories.PlayerRepository;
 import com.aureleconomy.economy.EconomyManager;
 import com.aureleconomy.economy.MoneyInvariants;
 
@@ -59,6 +58,11 @@ import net.kyori.adventure.text.logger.slf4j.ComponentLogger;
  *   <li>{@link #pragmasSurviveRecycling()} requires every borrowed connection to
  *       carry the journal mode and busy timeout, including one opened by a pool
  *       the earlier borrow never belonged to.
+ *   <li>{@link #playerMetadataWriteReleasesBorrows()} requires the players table
+ *       write to release its borrow. It used to be the players repository, which
+ *       had no production caller and was removed as dead code; the write itself
+ *       is what the economy layer does on every deposit, so the test now runs
+ *       through that path.
  * </ul>
  *
  * <p>MySQL is not exercised here: the CI jobs that cover MySQL (mysql-test,
@@ -257,21 +261,36 @@ class DatabaseConcurrencyTest {
     // -------------------- per-connection PRAGMAs --------------------
 
     @Test
-    @DisplayName("The players repository releases every borrow it takes")
-    void playerRepositoryReleasesBorrows() throws Exception {
-        PlayerRepository players = manager.players();
+    @DisplayName("The players table write releases every borrow it takes")
+    void playerMetadataWriteReleasesBorrows() throws Exception {
         UUID id = accounts.get(2);
+        BigDecimal before = MoneyInvariants.totalMoney(observer);
 
-        // Each call takes a borrow; a leak starves the one-connection pool on the
-        // very next call, so this fails fast rather than at iteration 200.
+        // Each deposit takes a borrow for the balance, one for the players row
+        // and one for the cache refresh. A leak starves the one-connection pool
+        // on the very next call, so this fails fast rather than at iteration 200.
+        // A whole unit is deposited rather than a cent, because SQLite stores
+        // the balance as a REAL and a cent added two hundred times drifts by a
+        // fraction of a cent, which the invariant measures exactly.
         for (int i = 0; i < 200; i++) {
-            players.upsert(id, "worker-" + i);
-            assertEquals("worker-" + i, players.findName(id).orElse(null),
-                    "the stored name was not readable on iteration " + i);
-            players.setGuiStyle(id, i % 2 == 0 ? "MODERN" : "CLASSIC");
-            assertEquals(i % 2 == 0 ? "MODERN" : "CLASSIC", players.findGuiStyle(id).orElse(null),
-                    "the stored gui style was not readable on iteration " + i);
+            assertTrue(economy.deposit(offlinePlayer(id), BigDecimal.ONE, CURRENCY),
+                    "deposit was refused on iteration " + i);
         }
+
+        // The name each deposit stored has to be readable afterwards.
+        try (PreparedStatement ps = observer.prepareStatement(
+                "SELECT name FROM players WHERE uuid = ?")) {
+            ps.setString(1, id.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                assertTrue(rs.next(), "the stored name was not readable");
+                assertEquals("worker-" + id.getLeastSignificantBits(), rs.getString(1),
+                        "the stored name was not readable after 200 deposits");
+            }
+        }
+
+        // Rule 2: the deposits put exactly one unit each into the ledger.
+        MoneyInvariants.assertMoneyMintedBy(observer, "200 one-unit deposits", before,
+                BigDecimal.valueOf(200));
     }
 
     @Test
