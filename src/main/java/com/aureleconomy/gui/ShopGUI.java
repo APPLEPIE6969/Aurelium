@@ -31,6 +31,8 @@ public class ShopGUI extends GUIHolder {
     private static final long COOLDOWN_MS = 150;
 
     private final AurelEconomy plugin;
+    /** The player this window belongs to. The bulk-buy toggle shows their state. */
+    private final Player player;
     private final Category category;
     private final GuiSearchView search;
 
@@ -59,6 +61,7 @@ public class ShopGUI extends GUIHolder {
 
     public ShopGUI(AurelEconomy plugin, Player player, Category category, GuiSearchView search) {
         this.plugin = plugin;
+        this.player = player;
         this.category = category;
         this.search = search;
 
@@ -195,6 +198,10 @@ public class ShopGUI extends GUIHolder {
             inventory.setItem(53, compass);
         }
 
+        // The bulk-buy toggle (F2). A player who cannot shift-click uses it to
+        // make a plain tap buy a stack.
+        inventory.setItem(BulkBuyIcon.SLOT, BulkBuyIcon.build(plugin, player));
+
         int[] contentSlots = getContentSlots();
 
         int startIndex = search.page() * itemsPerPage;
@@ -323,13 +330,26 @@ public class ShopGUI extends GUIHolder {
             return;
         }
 
+        if (slot == BulkBuyIcon.SLOT) {
+            clicker.playSound(clicker.getLocation(), Sound.UI_BUTTON_CLICK, 0.5f, 1.0f);
+            boolean bulk = plugin.getBulkBuyService().toggle(clicker);
+            clicker.sendMessage(MM.deserialize(bulk
+                    ? "<green>Bulk buying on: a plain tap buys <white>" + plugin.getBulkBuyService().amount()
+                            + "</white> at once.</green>"
+                    : "<gray>Bulk buying off: a plain tap buys <white>1</white> at a time.</gray>"));
+            refreshItems();
+            return;
+        }
+
         if (itemSlots.containsKey(slot)) {
             handleBuy(clicker, itemSlots.get(slot), event.isShiftClick());
         }
     }
 
-    private void handleBuy(Player buyer, MarketEntry entry, boolean bulk) {
-        int amount = bulk ? 64 : 1;
+    private void handleBuy(Player buyer, MarketEntry entry, boolean shift) {
+        // Bulk mode (F2) makes a plain tap buy the stack, and shift-click still does.
+        boolean bulk = shift || plugin.getBulkBuyService().isBulkMode(buyer);
+        int amount = bulk ? plugin.getBulkBuyService().amount() : 1;
 
         BigDecimal unitPrice;
         String currency;

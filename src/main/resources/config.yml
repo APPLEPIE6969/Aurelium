@@ -1,7 +1,7 @@
 # Aurelium Configuration (v1.5.3)
 
 # Don't touch this, used for auto-migration
-config-version: 7
+config-version: 8
 
 # --- Database ---
 database:
@@ -36,6 +36,19 @@ database:
     offline-earnings-days: 30
     # database_v*.db copies made when the plugin version changes.
     backups-days: 30
+
+# --- Bulk Buy ---
+# A plain tap buys one item by default. Shift-click buys a stack, but the sneak
+# tap is unreliable on a phone, so players on a phone can have a plain tap buy
+# the stack instead.
+bulk-buy:
+  # Detect Bedrock players on a phone through Floodgate and switch their
+  # plain tap to a stack on its own. Every player can still toggle it by hand.
+  auto-detect-mobile: true
+  # The device systems that count as a phone. GOOGLE is Android, IOS is iOS.
+  mobile-device-os: [GOOGLE, IOS]
+  # How many items a bulk purchase is.
+  default-amount: 64
 
 # --- Vault ---
 # Vault is the bridge other plugins use to reach this economy. If it is not

@@ -241,7 +241,7 @@ class ConfigMigrationTest {
 
         assertTrue(defaults.contains("config-version"),
                 "shipped config.yml has no config-version");
-        assertEquals(7, defaults.getInt("config-version"),
+        assertEquals(8, defaults.getInt("config-version"),
                 "config-version changed; upgradeConfig must be able to recognise it");
     }
 

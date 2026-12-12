@@ -39,6 +39,7 @@ public class AurelEconomy extends JavaPlugin {
     private com.aureleconomy.economy.LedgerService ledgerService;
     private com.aureleconomy.market.MarketManager marketManager;
 private com.aureleconomy.market.TradeVolumeTracker tradeVolumeTracker;
+private com.aureleconomy.market.BulkBuyService bulkBuyService;
     private com.aureleconomy.auction.AuctionManager auctionManager;
     private com.aureleconomy.utils.ChatPromptManager chatPromptManager;
     private com.aureleconomy.orders.OrderManager orderManager;
@@ -92,6 +93,7 @@ private com.aureleconomy.market.TradeVolumeTracker tradeVolumeTracker;
         economyManager = new EconomyManager(this);
         marketManager = new com.aureleconomy.market.MarketManager(this);
         tradeVolumeTracker = new com.aureleconomy.market.TradeVolumeTracker(this);
+        bulkBuyService = new com.aureleconomy.market.BulkBuyService(this);
         auctionManager = new com.aureleconomy.auction.AuctionManager(this);
         chatPromptManager = new com.aureleconomy.utils.ChatPromptManager(this);
         orderManager = new com.aureleconomy.orders.OrderManager(this);
@@ -344,6 +346,7 @@ private com.aureleconomy.market.TradeVolumeTracker tradeVolumeTracker;
     public com.aureleconomy.economy.LedgerService getLedgerService() { return ledgerService; }
     public com.aureleconomy.market.MarketManager getMarketManager() { return marketManager; }
     public com.aureleconomy.market.TradeVolumeTracker getTradeVolumeTracker() { return tradeVolumeTracker; }
+    public com.aureleconomy.market.BulkBuyService getBulkBuyService() { return bulkBuyService; }
     public com.aureleconomy.auction.AuctionManager getAuctionManager() { return auctionManager; }
     public com.aureleconomy.utils.ChatPromptManager getChatPromptManager() { return chatPromptManager; }
     public com.aureleconomy.orders.OrderManager getOrderManager() { return orderManager; }

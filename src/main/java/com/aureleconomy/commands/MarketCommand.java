@@ -34,6 +34,24 @@ public class MarketCommand implements TabExecutor {
             return true;
         }
 
+        // /market bulk toggles bulk buying for the session (F2). A player who
+        // cannot shift-click uses it to make a plain tap buy a stack.
+        if (args.length > 0 && args[0].equalsIgnoreCase("bulk")) {
+            if (!player.hasPermission(com.aureleconomy.market.BulkBuyService.PERMISSION)) {
+                player.sendMessage(Component.text("You cannot use bulk buying.",
+                        net.kyori.adventure.text.format.NamedTextColor.RED));
+                return true;
+            }
+            boolean bulk = plugin.getBulkBuyService().toggle(player);
+            player.sendMessage(Component.text(bulk
+                    ? "Bulk buying on: a plain tap buys "
+                            + plugin.getBulkBuyService().amount() + " at once."
+                    : "Bulk buying off: a plain tap buys 1 at a time.",
+                    bulk ? net.kyori.adventure.text.format.NamedTextColor.GREEN
+                            : net.kyori.adventure.text.format.NamedTextColor.GRAY));
+            return true;
+        }
+
         String guiMode = plugin.getConfig().getString("market.gui-mode", "modern").toLowerCase();
 
         switch (guiMode) {
@@ -46,6 +64,9 @@ public class MarketCommand implements TabExecutor {
     @Override
     public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label,
             @NotNull String[] args) {
+        if (args.length == 1) {
+            return List.of("bulk");
+        }
         return Collections.emptyList();
     }
 }

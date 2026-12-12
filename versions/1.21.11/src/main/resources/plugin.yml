@@ -5,7 +5,7 @@ api-version: '1.21'
 description: Economy plugin with market, auction house, and web dashboard.
 authors:
   - APPLEPIE6969
-softdepend: [Vault, ItemsAdder, Oraxen, MMOItems, MythicMobs, ExecutableItems, Nexo, SX-Item]
+softdepend: [Vault, ItemsAdder, Oraxen, MMOItems, MythicMobs, ExecutableItems, Nexo, SX-Item, floodgate]
 
 commands:
   bal:
@@ -82,6 +82,9 @@ permissions:
     default: true
   aureleconomy.stocks:
     description: Use /stocks
+    default: true
+  aureleconomy.bulkbuy:
+    description: Buy a stack with a plain tap in the market
     default: true
 
 libraries:

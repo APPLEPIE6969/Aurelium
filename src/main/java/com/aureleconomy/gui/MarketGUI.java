@@ -24,6 +24,8 @@ import java.util.Map;
 public class MarketGUI extends GUIHolder {
 
     private final AurelEconomy plugin;
+    /** The player this window belongs to. The bulk-buy toggle shows their state. */
+    private final Player player;
     private final Category category;
     private final GuiSearchView search;
     private final Map<Integer, Category> slots = new HashMap<>();
@@ -33,6 +35,7 @@ public class MarketGUI extends GUIHolder {
 
     public MarketGUI(AurelEconomy plugin, Player player, Category category, GuiSearchView search) {
         this.plugin = plugin;
+        this.player = player;
         this.category = category;
         this.search = search;
 
@@ -129,6 +132,10 @@ public class MarketGUI extends GUIHolder {
         inventory.setItem(45, new ItemBuilder(Material.BARRIER)
                 .name(Component.text(search.active() ? "Clear Search" : "Back to Categories", NamedTextColor.RED))
                 .build());
+
+        // The bulk-buy toggle (F2). A player who cannot shift-click uses it to
+        // make a plain tap buy a stack.
+        inventory.setItem(BulkBuyIcon.SLOT, BulkBuyIcon.build(plugin, player));
 
         int startIndex = search.page() * itemsPerPage;
         int endIndex = Math.min(startIndex + itemsPerPage, totalItems);
@@ -229,6 +236,13 @@ public class MarketGUI extends GUIHolder {
                 }
             } else if (slot == 46) {
                 promptSearch(player);
+            } else if (slot == BulkBuyIcon.SLOT) {
+                boolean bulk = plugin.getBulkBuyService().toggle(player);
+                player.sendMessage(Component.text(bulk
+                        ? "Bulk buying on: a plain tap buys " + plugin.getBulkBuyService().amount() + " at once."
+                        : "Bulk buying off: a plain tap buys 1 at a time.",
+                        bulk ? NamedTextColor.GREEN : NamedTextColor.GRAY));
+                new MarketGUI(plugin, player, category, search).open(player);
             } else if (itemSlots.containsKey(slot)) {
 
                 long now = System.currentTimeMillis();
@@ -246,7 +260,9 @@ public class MarketGUI extends GUIHolder {
     }
 
     private void handleTransaction(Player player, MarketEntry entry, boolean isBuy, boolean isShift) {
-        int amount = isShift ? 64 : 1;
+        // Bulk mode (F2) makes a plain tap buy the stack, and shift-click still does.
+        boolean bulk = isShift || plugin.getBulkBuyService().isBulkMode(player);
+        int amount = bulk ? plugin.getBulkBuyService().amount() : 1;
 
         BigDecimal unitPrice;
         String currency;

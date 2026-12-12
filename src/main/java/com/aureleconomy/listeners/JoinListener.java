@@ -78,6 +78,11 @@ public class JoinListener implements Listener {
         if (plugin.getWebServer() != null && plugin.getWebServer().getSessionManager() != null) {
             plugin.getWebServer().getSessionManager().invalidate(event.getPlayer().getUniqueId());
         }
+        // The bulk-buy choice is a session choice (F2), so it does not outlive
+        // the session it was made in.
+        if (plugin.getBulkBuyService() != null) {
+            plugin.getBulkBuyService().forget(event.getPlayer());
+        }
     }
 
     private void deleteAllRecordsForUUID(UUID uuid) {

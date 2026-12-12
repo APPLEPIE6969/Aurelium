@@ -1214,7 +1214,7 @@ check(
 shipped_config = read('src/main/resources/config.yml')
 check(
     'L4 the retention windows are in the shipped config',
-    'config-version: 7' in shipped_config
+    shipped_version is not None and int(shipped_version.group(1)) >= 7
     and 'retention:' in shipped_config
     and 'auctions-days: 30' in shipped_config
     and 'offline-earnings-days: 30' in shipped_config
@@ -1437,6 +1437,87 @@ check(
     'dead code: the logout suite exists',
     'posts to the logout route' in read('ci/test_logout.js')
     and 'the token is gone' in read('ci/test_logout.js'),
+)
+
+# --------------------------------------------------------------------------
+# F2: bulk buying for players who cannot shift-click. The detection is
+# optional, the toggle is always there, and the purchase goes through the
+# path that already existed.
+# --------------------------------------------------------------------------
+bulk_src = strip_comments(read('src/main/java/com/aureleconomy/market/BulkBuyService.java'))
+floodgate_src = strip_comments(read('src/main/java/com/aureleconomy/market/FloodgateDevices.java'))
+shop_src = strip_comments(read('src/main/java/com/aureleconomy/gui/ShopGUI.java'))
+market_gui_src = strip_comments(read('src/main/java/com/aureleconomy/gui/MarketGUI.java'))
+market_cmd_src = strip_comments(read('src/main/java/com/aureleconomy/commands/MarketCommand.java'))
+check(
+    'F2 the bulk mode needs the permission',
+    'hasPermission(PERMISSION)' in bulk_src
+    and 'public static final String PERMISSION = "aureleconomy.bulkbuy";' in bulk_src,
+    'the permission has to be able to keep a player on single buys',
+)
+check(
+    'F2 only the configured phone systems count as a phone',
+    'mobileDeviceOs().contains(' in bulk_src
+    and 'Set.of("GOOGLE", "IOS")' in bulk_src,
+    'a console is not a phone',
+)
+check(
+    'F2 the player\'s own choice beats the detection',
+    'Boolean explicit = sessionChoice.get(player.getUniqueId());' in bulk_src
+    and 'if (explicit != null)' in bulk_src,
+    'the manual toggle has to win both ways',
+)
+check(
+    'F2 the auto-enable is logged for the end-to-end test to find',
+    'Auto-enabled bulk-buy for' in bulk_src,
+    'the mobile test looks for this line',
+)
+check(
+    'F2 Floodgate is optional and reached through one wrapper',
+    'getPlugin(PLUGIN_NAME)' in floodgate_src
+    and 'Class.forName(API_CLASS)' in floodgate_src
+    and 'return null;' in floodgate_src,
+    'a server without Floodgate has to behave exactly as it did before',
+)
+check(
+    'F2 both market windows go through the same bulk decision',
+    'plugin.getBulkBuyService().isBulkMode(' in shop_src
+    and 'plugin.getBulkBuyService().isBulkMode(' in market_gui_src
+    and 'plugin.getBulkBuyService().amount()' in shop_src
+    and 'plugin.getBulkBuyService().amount()' in market_gui_src,
+    'a second purchase path would carry none of the money fixes',
+)
+check(
+    'F2 the toggle item and the command are there',
+    'BulkBuyIcon.SLOT' in shop_src and 'BulkBuyIcon.SLOT' in market_gui_src
+    and 'args[0].equalsIgnoreCase("bulk")' in market_cmd_src,
+    'a player who cannot shift-click needs a way to ask for a stack',
+)
+check(
+    'F2 the shipped config carries the bulk-buy section',
+    'config-version: 8' in shipped_config
+    and 'bulk-buy:' in shipped_config
+    and 'auto-detect-mobile: true' in shipped_config
+    and 'mobile-device-os: [GOOGLE, IOS]' in shipped_config
+    and 'default-amount: 64' in shipped_config,
+    'new keys have to ship before upgradeConfig can add them',
+)
+check(
+    'F2 the plugin soft-depends on Floodgate and ships the permission',
+    'floodgate' in read('src/main/resources/plugin.yml')
+    and 'aureleconomy.bulkbuy' in read('src/main/resources/plugin.yml')
+    and 'floodgate' in read('versions/1.21.11/src/main/resources/plugin.yml')
+    and 'aureleconomy.bulkbuy' in read('versions/1.21.11/src/main/resources/plugin.yml'),
+    'the plugin has to be able to see Floodgate, and the permission has to exist',
+)
+check(
+    'F2 the bulk buy tests exist',
+    'phonesAreDetected' in strip_comments(
+        read('src/test/java/com/aureleconomy/market/BulkBuyServiceTest.java'))
+    and 'manualChoiceOverridesTheDetection' in strip_comments(
+        read('src/test/java/com/aureleconomy/market/BulkBuyServiceTest.java'))
+    and 'plainTapOnAPhoneBuysAStack' in strip_comments(
+        read('src/test/java/com/aureleconomy/gui/BulkBuyPurchaseTest.java')),
 )
 
 print()

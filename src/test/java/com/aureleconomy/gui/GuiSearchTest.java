@@ -17,6 +17,7 @@ import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.Server;
 import org.bukkit.block.CreatureSpawner;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.Inventory;
@@ -124,7 +125,17 @@ class GuiSearchTest {
 
         prompts = mock(ChatPromptManager.class);
 
+        // The market windows show the bulk-buy toggle (F2), so the suite needs a
+        // config and a bulk-buy service like a running plugin has.
+        YamlConfiguration config = new YamlConfiguration();
+        config.set("bulk-buy.auto-detect-mobile", true);
+        config.set("bulk-buy.mobile-device-os", List.of("GOOGLE", "IOS"));
+        config.set("bulk-buy.default-amount", 64);
+
         plugin = mock(AurelEconomy.class);
+        when(plugin.getConfig()).thenReturn(config);
+        when(plugin.getBulkBuyService())
+                .thenReturn(new com.aureleconomy.market.BulkBuyService(plugin, uuid -> null));
         when(plugin.namespace()).thenReturn("aurelium");
         when(plugin.getName()).thenReturn("Aurelium");
         when(plugin.getServer()).thenReturn(server);
