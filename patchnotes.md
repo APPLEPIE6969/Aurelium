@@ -135,6 +135,67 @@ player-facing summary of the same release is in
 - The unused `messages.yml` was removed and is now the message source (F8).
 - `CustomItemRegistry.syncToConfig` and `deleteCustomItem`, `DatabaseManager.dropTables` and `players`, the `PlayerRepository` and `Repository` classes, `DatabaseType.getDefaultPort`, `Schema.truncate` and `Schema.drop`, `TradeVolumeTracker.volume24h` and `trades24h`, `AuctionItem.isCollected` and `setCollected`, `Offer.setStatus`, `WebSnapshotCache.customItemsJson`, `hasCustomItems` and `publishedAt` with `WebSnapshot.buildCustomItems`, `DashboardApiHandler.formatAmount`, `app.js` `escJs` and `CustomItemsGUI.refreshAllViewers` are gone. The `POST /logout` endpoint got a button instead.
 
+### Not in this release
+
+- **H2** *(the cancel-or-fill recovery check)* - the fix needs a persistent marker that says a
+  cancellation was in progress, which is a schema change. The bundled v7 rule does not allow that
+  without an owner ruling, so the item is still open and nothing in this release depends on it.
+- **H11** *(one corrupt `auctions` row can hard-crash the boot)* - a recorded candidate, not
+  scheduled work. It does not belong in this release and nothing here depends on it.
+
+### Test index
+
+Every fix and feature in this release, and the test that covers it. The ones marked "contract" are
+guarded by a static check in `ci/check_issue_fixes.py` rather than by a JUnit test, because the
+change is a single line that a unit test cannot reach.
+
+| ID | Test |
+|----|------|
+| C3-core | `EconomyMoneyApiTest`, `MoneyInvariantTest` |
+| C1 | `AuctionManagerMoneyTest` |
+| C2 | `AuctionOfferTest` |
+| C3 | `EconomyTransferTest` |
+| C4 | `EconomyManagerLoadBalanceTest` |
+| C5 | `OrderManagerFillTest` |
+| H1 | `DatabaseConcurrencyTest` |
+| H4 | `WebBinPurchaseTest`, `DashboardApiHandlerBidTest` |
+| H5 | `PriceParserTest` |
+| H6 | `OrderCancelFillRaceTest` |
+| H7 | `CustomItemToggleTest` |
+| H8 | `SpawnerListenerTest` |
+| H9 | `CloudPurchaseDedupTest`, `ProcessedPurchaseStoreTest` |
+| H10 | `SqlitePurchaseQueueTest`, `WebPurchaseExecutorTest` |
+| F1 | `EconomyLedgerTest`, `LedgerServiceTest`, `EconomyHistoryTest` |
+| F2 | `BulkBuyServiceTest`, `BulkBuyPurchaseTest`, the Bedrock mobile end-to-end job |
+| F3 | `SessionRateLimiterTest`, `DashboardRequestLimitsTest` |
+| F4 | `DatabaseMigrationTest`, `SchemaDdlTest` |
+| F5 | `AuctionPaginationTest` |
+| F6 | `PriceAdminTest` |
+| F7 | `PurchaseIdempotencyTest`, `SqlitePurchaseIdempotencyTest` |
+| F8 | `MessagesTest` |
+| M1 | `GuiSearchTest` |
+| M2, M3 | `MarketItemFactoryTest`, `SellKeyTest` |
+| M4 | `AuctionCollectionTest` |
+| M5 | `StocksPermissionTest` |
+| M6 | `AuctionBinSnapshotTest` |
+| M7 | `WebPurchaseExecutorTest` |
+| M8 | `MarketItemsDupTest` |
+| M9 | `MarketItemsOrderItemsTest` |
+| M10 | `IsSimilarDedupTest` |
+| M11 | `DatabaseMigrationRollbackTest` |
+| M12 | `VaultInstallerTest` |
+| M13 | `DashboardAuthTest` |
+| M14 | `OfflineEarningCurrencyTest` |
+| L1 | contract (the update check runs once per enable) |
+| L2 | `ItemDiscoveryListenerTest` |
+| L3 | `CustomItemDisableFlushTest` |
+| L4 | `RetentionPurgeTest` |
+| L5 | `MoneyRoundingTest` |
+| L6 | `PurchaseUnitsMessageTest` |
+| L7 | contract (the api key stays out of the log) |
+| L8 | `DashboardCorsTest` |
+| L9 | `ci/test_money_amount.js` |
+
 ### Notes
 
 - Every fix above ships with a test that fails on the old code, and every test was mutation-verified: the target line was changed back and the test was watched to fail.
