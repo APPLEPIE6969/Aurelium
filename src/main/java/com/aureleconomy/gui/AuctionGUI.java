@@ -24,20 +24,33 @@ import org.bukkit.persistence.PersistentDataType;
 public class AuctionGUI extends GUIHolder {
 
  private static final String KEY_AUCTION_ID = "auction_id";
+ /** How many listings one page of the auction house holds (F5). */
+ private static final int ITEMS_PER_PAGE = 45;
  private static final long WEEK_MILLIS = 86400000L * 7;
 
  private final AurelEconomy plugin;
  private final Player player;
  private final boolean isCollectionBin;
- private String searchQuery = null;
+ /** The search and the page (F5). Immutable, so a rebuild cannot lose either. */
+ private final GuiSearchView view;
  private final NamespacedKey auctionIdKey;
  /** Canonical stacks shown in the bin, keyed by auction id, never the display copies. */
  private final Map<Integer, ItemStack> collectable = new HashMap<>();
 
  public AuctionGUI(AurelEconomy plugin, Player player, boolean isCollectionBin) {
+ this(plugin, player, isCollectionBin, GuiSearchView.none());
+ }
+
+ /**
+  * The auction house with a search and a page (F5). The page lives in the view
+  * rather than in a field, so the arrow buttons rebuild the window with the
+  * query and the page they mean.
+  */
+ public AuctionGUI(AurelEconomy plugin, Player player, boolean isCollectionBin, GuiSearchView view) {
  this.plugin = plugin;
  this.player = player;
  this.isCollectionBin = isCollectionBin;
+ this.view = view == null ? GuiSearchView.none() : view;
  this.auctionIdKey = new NamespacedKey(plugin, KEY_AUCTION_ID);
  this.inventory = Bukkit.createInventory(this, 54,
  Component.text(isCollectionBin ? "Collection Bin" : "Auction House"));
@@ -48,14 +61,14 @@ public class AuctionGUI extends GUIHolder {
  player.openInventory(getInventory());
  }
 
+ /** Read-only view state, for tests and for rebuilds. */
+ GuiSearchView view() {
+ return view;
+ }
+
  public void refresh() {
  inventory.clear();
  setupItems();
- }
-
- public void setSearchQuery(String query) {
- this.searchQuery = query;
- refresh();
  }
 
  /**
@@ -160,25 +173,21 @@ public class AuctionGUI extends GUIHolder {
  .build());
 
  inventory.setItem(46, new ItemBuilder(Material.COMPASS)
- .name(Component.text(searchQuery != null ? "Change Search: " + searchQuery : "Search Auction",
+ .name(Component.text(view.active() ? "Change Search: " + view.query() : "Search Auction",
  NamedTextColor.AQUA))
  .lore(Component.text("Find items by name", NamedTextColor.GRAY)).build());
 
  List<AuctionItem> auctions = plugin.getAuctionManager().getActiveAuctions();
- if (searchQuery != null) {
- String query = searchQuery.toLowerCase();
- auctions = auctions.stream().filter(ai -> {
- String name = ai.getItem().getType().name().toLowerCase();
- if (ai.getItem().hasItemMeta() && ai.getItem().getItemMeta().hasDisplayName()) {
- name = PlainTextComponentSerializer.plainText().serialize(ai.getItem().getItemMeta().displayName())
- .toLowerCase();
- }
- return name.contains(query);
- }).toList();
- }
+ auctions = view.filter(auctions, ai -> displayName(ai));
 
- for (AuctionItem ai : auctions) {
- if (inventory.firstEmpty() == -1)
+ // F5: the window shows one page of the listings. Before this, every listing
+ // past the first 45 was invisible and could never be bought or bid on.
+ List<AuctionItem> pageItems = view.pageOf(auctions, ITEMS_PER_PAGE);
+ setupPageControls(auctions.size());
+
+ int slot = 0;
+ for (AuctionItem ai : pageItems) {
+ if (slot >= ITEMS_PER_PAGE)
  break;
 
  ItemStack display = ai.getItem().clone();
@@ -222,7 +231,42 @@ public class AuctionGUI extends GUIHolder {
  meta.lore(lore);
  meta.getPersistentDataContainer().set(auctionIdKey, PersistentDataType.INTEGER, ai.getId());
  });
- inventory.addItem(display);
+ inventory.setItem(slot, display);
+ slot++;
+ }
+ }
+
+ /** The name a listing is searched by: its display name, or its material. */
+ private String displayName(AuctionItem ai) {
+ if (ai.getItem().hasItemMeta() && ai.getItem().getItemMeta().hasDisplayName()) {
+ return PlainTextComponentSerializer.plainText().serialize(ai.getItem().getItemMeta().displayName());
+ }
+ return ai.getItem().getType().name();
+ }
+
+ /**
+  * The page arrows and the page counter (F5).
+  *
+  * <p>The arrows rebuild the window with the same query on the next page, so a
+  * player who searched for something can page through the matches.
+  */
+ private void setupPageControls(int total) {
+ int pages = view.pageCount(total, ITEMS_PER_PAGE);
+ if (view.hasPrevious()) {
+ inventory.setItem(47, new ItemBuilder(Material.SPECTRAL_ARROW)
+ .name(Component.text("Previous Page", NamedTextColor.YELLOW))
+ .lore(Component.text("Page " + view.page() + " of " + pages, NamedTextColor.GRAY))
+ .build());
+ }
+ inventory.setItem(48, new ItemBuilder(Material.BOOK)
+ .name(Component.text("Page " + (view.page() + 1) + " of " + pages, NamedTextColor.WHITE))
+ .lore(Component.text(total + " listings", NamedTextColor.GRAY))
+ .build());
+ if (view.hasNext(total, ITEMS_PER_PAGE)) {
+ inventory.setItem(50, new ItemBuilder(Material.SPECTRAL_ARROW)
+ .name(Component.text("Next Page", NamedTextColor.YELLOW))
+ .lore(Component.text("Page " + (view.page() + 2) + " of " + pages, NamedTextColor.GRAY))
+ .build());
  }
  }
 
@@ -251,9 +295,8 @@ public class AuctionGUI extends GUIHolder {
  return;
 
  if (slot == 49) {
- if (searchQuery != null && !isCollectionBin) {
- searchQuery = null;
- refresh();
+ if (view.active() && !isCollectionBin) {
+ openView(GuiSearchView.none());
  } else {
  player.closeInventory();
  }
@@ -262,6 +305,17 @@ public class AuctionGUI extends GUIHolder {
 
  if (slot == 46 && !isCollectionBin) {
  promptSearch();
+ return;
+ }
+
+ // The page arrows (F5).
+ if (!isCollectionBin && (slot == 47 || slot == 50)) {
+ int total = plugin.getAuctionManager().getActiveAuctions().size();
+ if (slot == 47 && view.hasPrevious()) {
+ openView(view.previous());
+ } else if (slot == 50 && view.hasNext(total, ITEMS_PER_PAGE)) {
+ openView(view.next());
+ }
  return;
  }
 
@@ -548,9 +602,14 @@ refresh();
  open();
  return;
  }
- this.searchQuery = input;
- refresh();
- open();
+ // A new query starts on the first page: the old page number may be past the
+ // end of the new result set.
+ openView(view.withQuery(input));
  });
+ }
+
+ /** Rebuilds the window with another view, keeping the query and the page. */
+ private void openView(GuiSearchView next) {
+ new AuctionGUI(plugin, player, isCollectionBin, next).open();
  }
 }

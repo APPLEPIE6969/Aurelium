@@ -1531,6 +1531,49 @@ check(
         read('src/test/java/com/aureleconomy/gui/BulkBuyPurchaseTest.java')),
 )
 
+# --------------------------------------------------------------------------
+# F5: the auction house rendered the first 45 listings and nothing else, so
+# listing 49 was invisible and could never be bought or bid on.
+# --------------------------------------------------------------------------
+auction_gui_src = strip_comments(read('src/main/java/com/aureleconomy/gui/AuctionGUI.java'))
+auction_cmd_src = strip_comments(read('src/main/java/com/aureleconomy/commands/AuctionCommand.java'))
+check(
+    'F5 the auction house pages the listings',
+    'view.pageOf(auctions, ITEMS_PER_PAGE)' in auction_gui_src
+    and 'view.filter(auctions, ai -> displayName(ai))' in auction_gui_src
+    and 'private static final int ITEMS_PER_PAGE = 45;' in auction_gui_src,
+    'a listing past the first page has to be reachable',
+)
+check(
+    'F5 the page and the search live in one view',
+    'private final GuiSearchView view;' in auction_gui_src
+    and 'openView(view.next());' in auction_gui_src
+    and 'openView(view.previous());' in auction_gui_src
+    and 'openView(view.withQuery(input));' in auction_gui_src,
+    'a rebuild that drops the query or the page is the bug M1 fixed',
+)
+check(
+    'F5 the page arrows are there',
+    'inventory.setItem(47,' in auction_gui_src
+    and 'inventory.setItem(48,' in auction_gui_src
+    and 'inventory.setItem(50,' in auction_gui_src
+    and 'slot == 47 || slot == 50' in auction_gui_src,
+    'a page the player cannot reach is not a page',
+)
+check(
+    'F5 the search command carries the query into the view',
+    'GuiSearchView.of(searchStr)' in auction_cmd_src
+    and 'setSearchQuery' not in auction_cmd_src,
+    'the command has to open the window on the query it was given',
+)
+check(
+    'F5 the pagination test exists',
+    'theSecondPageHoldsTheRest' in strip_comments(
+        read('src/test/java/com/aureleconomy/gui/AuctionPaginationTest.java'))
+    and 'theSearchIsPagedAsWell' in strip_comments(
+        read('src/test/java/com/aureleconomy/gui/AuctionPaginationTest.java')),
+)
+
 print()
 print(f'{checks - len(failures)}/{checks} checks passed')
 if failures:

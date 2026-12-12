@@ -227,16 +227,17 @@ class GuiSearchTest {
     // --------------------------------------------------------------- wiring
 
     @Test
-    @DisplayName("the auction prompt rebuilds the inventory, so the query takes effect")
-    void auctionPromptRefreshesTheInventory() {
+    @DisplayName("the auction prompt opens a GUI that carries the query")
+    void auctionPromptCarriesTheQuery() {
         AuctionGUI gui = new AuctionGUI(plugin, player, false);
-        Inventory inventory = gui.getInventory();
 
         click(gui, 46);
         answerPrompt("diamond");
 
-        verify(inventory, times(1)).clear();
-        verify(player, atLeastOnce()).openInventory(inventory);
+        AuctionGUI openedGui = (AuctionGUI) lastOpenedHolder();
+        assertEquals("diamond", openedGui.view().query(),
+                "the rebuilt window lost the query");
+        assertEquals(0, openedGui.view().page(), "a new query starts on the first page");
     }
 
     @Test

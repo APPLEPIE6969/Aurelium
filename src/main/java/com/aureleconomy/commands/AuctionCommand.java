@@ -69,9 +69,8 @@ public class AuctionCommand implements TabExecutor {
  query.append(args[i]).append(" ");
  }
  String searchStr = query.toString().trim();
- AuctionGUI gui = new AuctionGUI(plugin, player, false);
- gui.setSearchQuery(searchStr);
- gui.open();
+ new AuctionGUI(plugin, player, false,
+ com.aureleconomy.gui.GuiSearchView.of(searchStr)).open();
  return true;
  }
 
