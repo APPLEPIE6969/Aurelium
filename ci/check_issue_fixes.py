@@ -648,10 +648,11 @@ check(
     'H7 the web purchase path refuses a disabled item',
     'This item is disabled' in web_exec,
 )
-snapshot = strip_comments(read('src/main/java/com/aureleconomy/webstore/WebSnapshot.java'))
 check(
     'H7 the dashboard shop hides a disabled item',
-    'if (!cmi.isEnabled())' in snapshot,
+    'if (!cmi.isEnabled())' in strip_comments(
+        read('src/main/java/com/aureleconomy/web/CloudSyncManager.java')),
+    'the cloud dashboard is where the shop window is built, so the filter belongs there',
 )
 check(
     'H7 the toggle test covers persistence and both trade paths',
@@ -1408,6 +1409,14 @@ check(
     and 'setCollected' not in read('src/main/java/com/aureleconomy/auction/AuctionItem.java')
     and 'setStatus' not in read('src/main/java/com/aureleconomy/auction/Offer.java'),
     'the collected flag lives in the database and the offer status in its own row',
+)
+check(
+    'dead code: the snapshot no longer builds custom items nobody serves',
+    'buildCustomItems' not in read('src/main/java/com/aureleconomy/webstore/WebSnapshot.java')
+    and 'customItemsJson' not in read('src/main/java/com/aureleconomy/webstore/WebSnapshotCache.java')
+    and 'publishedAt' not in read('src/main/java/com/aureleconomy/webstore/WebSnapshotCache.java')
+    and 'hasCustomItems' not in read('src/main/java/com/aureleconomy/webstore/WebSnapshotCache.java'),
+    'no route ever served the custom items document, so it was built for nobody',
 )
 
 print()

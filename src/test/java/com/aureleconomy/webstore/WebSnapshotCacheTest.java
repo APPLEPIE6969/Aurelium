@@ -44,6 +44,6 @@ class WebSnapshotCacheTest {
     }
 
     private static WebSnapshot.Snapshot snapshot(String itemsJson) {
-        return new WebSnapshot.Snapshot("[]", itemsJson, "[]", "[]", "[]", "{}", "[]", false);
+        return new WebSnapshot.Snapshot("[]", itemsJson, "[]", "[]", "[]", "{}");
     }
 }

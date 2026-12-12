@@ -650,30 +650,10 @@ public class CloudSyncManager {
         json.append("]");
 
         // ── Custom Items (scanner)
-        CustomItemRegistry registry = plugin.getCustomItemRegistry();
-        boolean hasCustomItems = registry != null && !registry.isEmpty();
-        json.append(",\"hasCustomItems\":").append(hasCustomItems);
-        if (hasCustomItems) {
-            json.append(",\"customItems\":[");
-            int ci = 0;
-            for (CustomMarketItem cmi : registry.getAllItems()) {
-                if (ci++ > 0) json.append(",");
-                String cName = cmi.getDisplayName() != null ? cmi.getDisplayName() : cmi.getCanonicalId();
-                String material = cmi.getItemStack().getType().name().toLowerCase();
-                BigDecimal buy = cmi.getBuyPrice();
-                BigDecimal sell = cmi.getSellPrice();
-                String currency = plugin.getEconomyManager().getDefaultCurrency();
-                String symbol = plugin.getEconomyManager().getCurrencySymbol(currency);
-                json.append("{\"id\":\"").append(escJson(cmi.getCanonicalId())).append("\"");
-                json.append(",\"name\":\"").append(escJson(cName)).append("\"");
-                json.append(",\"material\":\"").append(escJson(material)).append("\"");
-                json.append(",\"buyPrice\":").append(buy.doubleValue());
-                json.append(",\"sellPrice\":").append(sell.doubleValue());
-                json.append(",\"currency\":\"").append(escJson(currency)).append("\"");
-                json.append(",\"currencySymbol\":\"").append(escJson(symbol)).append("\"");
-                json.append("}");
-            }
-            json.append("]");
+        CustomItemsPayload customItems = customItemsPayload();
+        json.append(",\"hasCustomItems\":").append(customItems.hasItems());
+        if (customItems.hasItems()) {
+            json.append(",\"customItems\":[").append(customItems.json()).append("]");
         }
 
         // ── Price History
@@ -683,6 +663,53 @@ public class CloudSyncManager {
         json.append("}");
 
         postJson("/api/sync", json.toString());
+    }
+
+    /**
+     * The custom items the dashboard shop may show (H7).
+     *
+     * <p>A disabled item is not for sale, so it does not belong in the shop
+     * window. The cloud dashboard is where the shop window is built, so this is
+     * where the filter has to be: the local snapshot built a second document
+     * that no route ever served.
+     *
+     * <p>The flag says whether anything is left to show, so a registry that
+     * holds nothing but disabled items does not claim to have custom items.
+     */
+    private CustomItemsPayload customItemsPayload() {
+        CustomItemRegistry registry = plugin.getCustomItemRegistry();
+        if (registry == null) {
+            return new CustomItemsPayload(false, "");
+        }
+        StringBuilder json = new StringBuilder();
+        int count = 0;
+        for (CustomMarketItem cmi : registry.getAllItems()) {
+            if (!cmi.isEnabled()) {
+                continue;
+            }
+            if (count++ > 0) {
+                json.append(",");
+            }
+            String cName = cmi.getDisplayName() != null ? cmi.getDisplayName() : cmi.getCanonicalId();
+            String material = cmi.getItemStack().getType().name().toLowerCase();
+            BigDecimal buy = cmi.getBuyPrice();
+            BigDecimal sell = cmi.getSellPrice();
+            String currency = plugin.getEconomyManager().getDefaultCurrency();
+            String symbol = plugin.getEconomyManager().getCurrencySymbol(currency);
+            json.append("{\"id\":\"").append(escJson(cmi.getCanonicalId())).append("\"");
+            json.append(",\"name\":\"").append(escJson(cName)).append("\"");
+            json.append(",\"material\":\"").append(escJson(material)).append("\"");
+            json.append(",\"buyPrice\":").append(buy.doubleValue());
+            json.append(",\"sellPrice\":").append(sell.doubleValue());
+            json.append(",\"currency\":\"").append(escJson(currency)).append("\"");
+            json.append(",\"currencySymbol\":\"").append(escJson(symbol)).append("\"");
+            json.append("}");
+        }
+        return new CustomItemsPayload(count > 0, json.toString());
+    }
+
+    /** Whether the shop has any custom item to show, and the JSON for them. */
+    private record CustomItemsPayload(boolean hasItems, String json) {
     }
 
     private String resolvePlayerName(java.util.UUID uuid) {

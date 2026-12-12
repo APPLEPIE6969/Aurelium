@@ -4,8 +4,6 @@ import com.aureleconomy.AurelEconomy;
 import com.aureleconomy.market.MarketItems;
 import com.aureleconomy.market.MarketItems.Category;
 import com.aureleconomy.market.MarketItems.MarketEntry;
-import com.aureleconomy.scanner.CustomItemRegistry;
-import com.aureleconomy.scanner.CustomMarketItem;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.PreparedStatement;
@@ -37,20 +35,15 @@ public class WebSnapshot {
         public final String ordersJson;
         public final String stocksJson;
         public final String priceHistoryJson;
-        public final String customItemsJson;
-        public final boolean hasCustomItems;
 
         Snapshot(String categoriesJson, String itemsJson, String auctionsJson, String ordersJson,
-                 String stocksJson, String priceHistoryJson, String customItemsJson,
-                 boolean hasCustomItems) {
+                 String stocksJson, String priceHistoryJson) {
             this.categoriesJson = categoriesJson;
             this.itemsJson = itemsJson;
             this.auctionsJson = auctionsJson;
             this.ordersJson = ordersJson;
             this.stocksJson = stocksJson;
             this.priceHistoryJson = priceHistoryJson;
-            this.customItemsJson = customItemsJson;
-            this.hasCustomItems = hasCustomItems;
         }
     }
 
@@ -88,19 +81,13 @@ public class WebSnapshot {
     /** Must run on the main thread: reads Bukkit material/player state. */
     public Snapshot capture() {
         return new Snapshot(buildCategories(), buildItems(), buildAuctions(),
-                buildOrders(), buildStocks(), priceHistoryJson(), buildCustomItems(),
-                hasCustomItems());
+                buildOrders(), buildStocks(), priceHistoryJson());
     }
 
     /** Invalidate the cached history so the next capture rebuilds it. */
     public void invalidatePriceHistory() {
         priceHistoryBuiltAt = 0L;
         dayAgoBuiltAt = 0L;
-    }
-
-    private boolean hasCustomItems() {
-        CustomItemRegistry registry = plugin.getCustomItemRegistry();
-        return registry != null && !registry.isEmpty();
     }
 
     // ── categories ────────────────────────────────────────────────────
@@ -299,40 +286,6 @@ public class WebSnapshot {
             long[] vol = volume.get(priceKey);
             json.append(",\"volume\":").append(vol == null ? 0 : vol[0]);
             json.append(",\"trades\":").append(vol == null ? 0 : vol[1]);
-            json.append(",\"currency\":\"").append(esc(currency)).append("\"");
-            json.append(",\"currencySymbol\":\"")
-                    .append(esc(plugin.getEconomyManager().getCurrencySymbol(currency))).append("\"");
-            json.append("}");
-        }
-        return json.append("]").toString();
-    }
-
-    // ── custom items ──────────────────────────────────────────────────
-
-    private String buildCustomItems() {
-        CustomItemRegistry registry = plugin.getCustomItemRegistry();
-        if (registry == null || registry.isEmpty()) {
-            return "[]";
-        }
-        StringBuilder json = new StringBuilder("[");
-        int i = 0;
-        for (CustomMarketItem cmi : registry.getAllItems()) {
-            // A disabled item is not for sale, so it does not belong in the
-            // shop window either (H7).
-            if (!cmi.isEnabled()) {
-                continue;
-            }
-            if (i++ > 0) {
-                json.append(",");
-            }
-            String name = cmi.getDisplayName() != null ? cmi.getDisplayName() : cmi.getCanonicalId();
-            String currency = plugin.getEconomyManager().getDefaultCurrency();
-            json.append("{\"id\":\"").append(esc(cmi.getCanonicalId())).append("\"");
-            json.append(",\"name\":\"").append(esc(name)).append("\"");
-            json.append(",\"material\":\"").append(esc(cmi.getItemStack().getType().name().toLowerCase()))
-                    .append("\"");
-            json.append(",\"buyPrice\":").append(cmi.getBuyPrice().doubleValue());
-            json.append(",\"sellPrice\":").append(cmi.getSellPrice().doubleValue());
             json.append(",\"currency\":\"").append(esc(currency)).append("\"");
             json.append(",\"currencySymbol\":\"")
                     .append(esc(plugin.getEconomyManager().getCurrencySymbol(currency))).append("\"");

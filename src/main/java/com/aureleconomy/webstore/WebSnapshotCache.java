@@ -21,9 +21,6 @@ public class WebSnapshotCache {
     private volatile String orders = "[]";
     private volatile String stocks = "[]";
     private volatile String priceHistory = "{}";
-    private volatile String customItems = "[]";
-    private volatile boolean hasCustomItems = false;
-    private volatile long publishedAt = 0;
 
     // Parsed views of the three collections the API pages over. Auctions, orders
     // and stocks each run to thousands of rows, so the handler needs them as
@@ -47,9 +44,6 @@ public class WebSnapshotCache {
         this.orders = s.ordersJson;
         this.stocks = s.stocksJson;
         this.priceHistory = s.priceHistoryJson;
-        this.customItems = s.customItemsJson;
-        this.hasCustomItems = s.hasCustomItems;
-        this.publishedAt = System.currentTimeMillis();
         // The parsed views describe the previous publish, so drop them.
         this.auctionsArray = null;
         this.ordersArray = null;
@@ -135,15 +129,4 @@ public class WebSnapshotCache {
         return priceHistory;
     }
 
-    public String customItemsJson() {
-        return customItems;
-    }
-
-    public boolean hasCustomItems() {
-        return hasCustomItems;
-    }
-
-    public long publishedAt() {
-        return publishedAt;
-    }
 }
