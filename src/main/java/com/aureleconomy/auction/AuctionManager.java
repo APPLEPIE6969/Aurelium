@@ -399,17 +399,21 @@ Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
  plugin.getEconomyManager().deposit(Bukkit.getOfflinePlayer(auction.getSeller()), sellerPayout, currency,
    LedgerReason.AUCTION_SALE, String.valueOf(auction.getId()), null);
 
- String buyerMsg = String.format(remaining > 0 ? MSG_PARTIAL_PURCHASE : MSG_FULL_PURCHASE,
- finalQuantity, available + finalQuantity,
- getItemDisplayName(auction.getItem()),
- plugin.getEconomyManager().getFormattedWithSymbol(finalTotalCost, currency));
+ String itemName = getItemDisplayName(auction.getItem());
+ String paid = plugin.getEconomyManager().getFormattedWithSymbol(finalTotalCost, currency);
+ // The partial and full messages take different arguments: the partial one
+ // names the quantity bought and the quantity the listing held, the full one
+ // names only the stack. Passing the partial arguments to both is what made
+ // the count appear twice and pushed the price into the item name.
+ String buyerMsg = remaining > 0
+ ? String.format(MSG_PARTIAL_PURCHASE, finalQuantity, available, itemName, paid)
+ : String.format(MSG_FULL_PURCHASE, available, itemName, paid);
  buyer.sendMessage(Component.text(buyerMsg, NamedTextColor.GREEN));
 
- String sellerMsg = String.format(remaining > 0 ? MSG_SELLER_PARTIAL : MSG_SELLER_FULL,
- finalQuantity, available + finalQuantity,
- getItemDisplayName(auction.getItem()),
- plugin.getEconomyManager().getFormattedWithSymbol(sellerPayout, currency),
- buyer.getName());
+ String earned = plugin.getEconomyManager().getFormattedWithSymbol(sellerPayout, currency);
+ String sellerMsg = remaining > 0
+ ? String.format(MSG_SELLER_PARTIAL, finalQuantity, available, itemName, earned, buyer.getName())
+ : String.format(MSG_SELLER_FULL, available, itemName, earned, buyer.getName());
  if (seller != null) {
  seller.sendMessage(Component.text(sellerMsg, NamedTextColor.GREEN));
  }

@@ -1280,6 +1280,32 @@ check(
         read('src/test/java/com/aureleconomy/economy/MoneyRoundingTest.java')),
 )
 
+# --------------------------------------------------------------------------
+# L6: the purchase message counted the purchased units twice and, on a full
+# purchase, pushed the price into the item name.
+# --------------------------------------------------------------------------
+check(
+    'L6 the purchase messages are formatted with their own arguments',
+    'String.format(MSG_PARTIAL_PURCHASE, finalQuantity, available, itemName, paid)' in auction_mgr
+    and 'String.format(MSG_FULL_PURCHASE, available, itemName, paid)' in auction_mgr
+    and 'String.format(MSG_SELLER_PARTIAL, finalQuantity, available, itemName, earned,'
+    in auction_mgr
+    and 'String.format(MSG_SELLER_FULL, available, itemName, earned,' in auction_mgr,
+    'one argument list for two messages is what doubled the count',
+)
+check(
+    'L6 the purchased units are not added to the listing quantity',
+    'available + finalQuantity' not in auction_mgr,
+    'the count after "of" has to be what the listing held before the purchase',
+)
+check(
+    'L6 the message test covers the partial and the full purchase',
+    'partialPurchaseReportsTheListingQuantity' in strip_comments(
+        read('src/test/java/com/aureleconomy/auction/PurchaseUnitsMessageTest.java'))
+    and 'fullPurchaseReportsTheListingQuantity' in strip_comments(
+        read('src/test/java/com/aureleconomy/auction/PurchaseUnitsMessageTest.java')),
+)
+
 print()
 print(f'{checks - len(failures)}/{checks} checks passed')
 if failures:
