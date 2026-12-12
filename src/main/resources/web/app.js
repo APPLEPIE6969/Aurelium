@@ -2457,6 +2457,39 @@ function sleep(ms) {
     return new Promise((r) => setTimeout(r, ms));
 }
 
+/**
+ * Revoke this dashboard session.
+ *
+ * The link in the address bar was a live session token. Logging out tells the
+ * server to revoke it, so the link stops working for anyone who still has it,
+ * and the page stops asking for data it may no longer get.
+ */
+async function logout() {
+    const button = document.getElementById('logout-button');
+    if (button) {
+        button.disabled = true;
+    }
+    try {
+        await post('/logout', {});
+    } catch (_) {
+        // The token is cleared either way: the player asked to be logged out.
+    }
+    TOKEN = '';
+    if (balanceTimer) {
+        clearInterval(balanceTimer);
+        balanceTimer = null;
+    }
+    if (refreshTimer) {
+        clearInterval(refreshTimer);
+        refreshTimer = null;
+    }
+    if (countdownTimer) {
+        clearInterval(countdownTimer);
+        countdownTimer = null;
+    }
+    toast('success', 'Logged out. Run /web in-game to get a new link.');
+}
+
 // Globals referenced by inline onclick handlers in index.html.
 window.closeModal = closeModal;
 window.confirmBuy = confirmBuy;
@@ -2471,3 +2504,4 @@ window.openChartModal = openChartModal;
 window.handleStocksSearch = handleStocksSearch;
 window.handleOrdersSearch = handleOrdersSearch;
 window.iconFallback = iconFallback;
+window.logout = logout;

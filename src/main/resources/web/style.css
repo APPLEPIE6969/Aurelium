@@ -268,6 +268,38 @@ header {
     border: 1px solid var(--border);
 }
 
+/* The logout button revokes the session the link in the address bar carries. */
+.logout-button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-muted);
+    background: var(--bg-elevated);
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    white-space: nowrap;
+}
+
+.logout-button:hover {
+    color: var(--red);
+    border-color: var(--red);
+}
+
+.logout-button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.logout-button .icon {
+    width: 15px;
+    height: 15px;
+}
+
 .player-avatar {
    width: 28px;
    height: 28px;

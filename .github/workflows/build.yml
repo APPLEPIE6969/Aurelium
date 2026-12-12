@@ -100,7 +100,7 @@ jobs:
           # change there that breaks the dashboard is caught before a server
           # ever starts. They used to run only on the maintainer's machine.
           node --check src/main/resources/web/app.js
-          for suite in test_market test_stepper test_currency test_orders test_bid_quantity test_money_amount; do
+          for suite in test_market test_stepper test_currency test_orders test_bid_quantity test_money_amount test_logout; do
             echo "=== ci/$suite.js ==="
             node "ci/$suite.js"
           done

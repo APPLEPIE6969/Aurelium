@@ -1425,6 +1425,19 @@ check(
     and 'refreshAllViewers' not in read('src/main/java/com/aureleconomy/gui/CustomItemsGUI.java'),
     'none of the three had a caller, and each one looked like something that did',
 )
+check(
+    'dead code: the logout endpoint is reachable from the dashboard',
+    'data-action="logout"' in read('src/main/resources/web/index.html')
+    and 'window.logout = logout;' in read('src/main/resources/web/app.js')
+    and "post('/logout', {})" in read('src/main/resources/web/app.js')
+    and 'case "logout" ->' in read('src/main/java/com/aureleconomy/web/DashboardApiHandler.java'),
+    'an endpoint no page can reach is an endpoint nobody can use',
+)
+check(
+    'dead code: the logout suite exists',
+    'posts to the logout route' in read('ci/test_logout.js')
+    and 'the token is gone' in read('ci/test_logout.js'),
+)
 
 print()
 print(f'{checks - len(failures)}/{checks} checks passed')
