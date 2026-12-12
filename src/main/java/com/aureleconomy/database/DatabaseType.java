@@ -3,23 +3,17 @@ package com.aureleconomy.database;
 import java.util.Locale;
 
 public enum DatabaseType {
-    SQLITE("sqlite", null),
-    MYSQL("mysql", 3306);
+    SQLITE("sqlite"),
+    MYSQL("mysql");
 
     private final String value;
-    private final Integer port;
 
-    DatabaseType(String value, Integer port) {
+    DatabaseType(String value) {
         this.value = value;
-        this.port = port;
     }
 
     public String getValue() {
         return value;
-    }
-
-    public Integer getDefaultPort() {
-        return port;
     }
 
     /**

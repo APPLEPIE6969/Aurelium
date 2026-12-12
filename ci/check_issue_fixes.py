@@ -1389,6 +1389,13 @@ check(
         'src/main/java/com/aureleconomy/database/schema/Schema.java'),
     'the repository had no production caller and dropTables had no caller at all',
 )
+check(
+    'dead code: the unused database accessors are gone',
+    'getDefaultPort' not in read('src/main/java/com/aureleconomy/database/DatabaseType.java')
+    and 'public String truncate()' not in read(
+        'src/main/java/com/aureleconomy/database/schema/Schema.java'),
+    'neither accessor had a caller, and the port field only existed for one of them',
+)
 
 print()
 print(f'{checks - len(failures)}/{checks} checks passed')

@@ -17,8 +17,4 @@ public abstract class Schema {
 
     public abstract Table getTable();
 
-    /** DELETE rather than TRUNCATE — SQLite has no TRUNCATE statement. */
-    public String truncate() {
-        return "DELETE FROM " + getTable() + ";";
-    }
 }
