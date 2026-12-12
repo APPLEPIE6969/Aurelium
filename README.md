@@ -318,13 +318,6 @@ Aurelium supports cross-server synchronization for BungeeCord and Velocity netwo
 - **Global Auction House** - active auctions and collection bin shared across all linked servers
 - **Per-Server Markets** - dynamic prices stored in each server's local `config.yml`, allowing different economies per server while players keep the same wallet
 
-### Language
-
-A `messages.yml` file is generated on startup.
-
-- **Translate**: Change any message to your language
-- **Color Codes**: Use MiniMessage formatting (e.g., `<green>`) or legacy `&` codes
-
 ---
 
 ## FAQ

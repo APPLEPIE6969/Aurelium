@@ -43,7 +43,7 @@ sourceSets {
         }
         resources {
             // Version-specific dir first (plugin.yml with api-version 1.21)
-            // then shared resources (config.yml, messages.yml, web/)
+            // then shared resources (config.yml, web/)
             setSrcDirs(listOf("src/main/resources", "../../src/main/resources"))
         }
     }

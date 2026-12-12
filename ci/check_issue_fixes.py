@@ -1361,6 +1361,19 @@ check(
     and "'undefined'" in read('ci/test_money_amount.js'),
 )
 
+# --------------------------------------------------------------------------
+# Dead code: every string the plugin shows is hardcoded or read from
+# config.yml. The messages.yml that shipped beside it was never loaded by any
+# code, so it told a translator their work would be read and changed nothing.
+# --------------------------------------------------------------------------
+check(
+    'dead code: the unused messages.yml resource is gone',
+    not os.path.exists(os.path.join(ROOT, 'src/main/resources/messages.yml'))
+    and 'messages.yml' not in read('README.md')
+    and 'messages.yml' not in read('pom.xml'),
+    'a message file that is never loaded is a trap for translators',
+)
+
 print()
 print(f'{checks - len(failures)}/{checks} checks passed')
 if failures:
