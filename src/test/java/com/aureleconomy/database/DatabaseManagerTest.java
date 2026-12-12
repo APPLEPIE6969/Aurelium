@@ -179,24 +179,6 @@ class DatabaseManagerTest {
     }
 
     @Test
-    @DisplayName("deleteCustomItem removes item from database")
-    void deleteCustomItem() throws Exception {
-        try (Connection conn = getConnection("test_delete.db");
-             Statement stmt = conn.createStatement()) {
-            stmt.execute("CREATE TABLE IF NOT EXISTS custom_items ("
-                    + "canonical_id TEXT PRIMARY KEY, source_plugin TEXT NOT NULL,"
-                    + "item_data TEXT NOT NULL, first_discovered INTEGER NOT NULL,"
-                    + "last_seen INTEGER NOT NULL)");
-            stmt.execute("INSERT INTO custom_items VALUES ('del_me', 'P1', 'd1', 1, 1)");
-            stmt.execute("DELETE FROM custom_items WHERE canonical_id='del_me'");
-
-            ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM custom_items WHERE canonical_id='del_me'");
-            assertTrue(rs.next());
-            assertEquals(0, rs.getInt(1));
-        }
-    }
-
-    @Test
     @DisplayName("updateCustomItemPrice updates buy and sell prices")
     void updateCustomItemPrice() throws Exception {
         try (Connection conn = getConnection("test_price.db");

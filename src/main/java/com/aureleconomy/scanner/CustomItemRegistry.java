@@ -578,34 +578,6 @@ public class CustomItemRegistry {
  }
 
  /**
- * Delete a custom item from registry and database.
- */
- public void deleteCustomItem(DatabaseManager dbManager, String canonicalId) {
- CustomMarketItem removed = itemsById.remove(canonicalId);
- if (removed != null) {
- if (removed.getPdcKey() != null) pdcKeyToId.remove(removed.getPdcKey());
- if (removed.getModelDataKey() != null) modelDataToId.remove(removed.getModelDataKey());
- String removedLoreKey = loreKey(removed);
- if (removedLoreKey != null) loreHashToId.remove(removedLoreKey);
- if (removed.getPluginNativeId() != null) pluginNativeIdToId.remove(removed.getPluginNativeId());
- itemHashToId.remove(computeItemHash(removed.getItemStack()));
- discoveryMethods.remove(canonicalId);
- }
- org.bukkit.Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
- synchronized (dbManager.getWriteLock()) {
- try (Connection conn = dbManager.getConnection();
-        PreparedStatement ps = conn.prepareStatement(
- "DELETE FROM custom_items WHERE canonical_id = ?")) {
- ps.setString(1, canonicalId);
- ps.executeUpdate();
- } catch (SQLException e) {
- plugin.getComponentLogger().error("[CustomItems] Failed to delete item: " + canonicalId, e);
- }
- }
- });
- }
-
- /**
  * Update prices for a custom item in the database.
  */
  public void updateCustomItemPrice(DatabaseManager dbManager, String canonicalId, double buyPrice, double sellPrice) {
@@ -634,40 +606,6 @@ public class CustomItemRegistry {
  public int getTotalItems() { return itemsById.size(); }
  public long getDuplicatesPrevented() { return duplicatesPrevented.get(); }
  public boolean isEmpty() { return itemsById.isEmpty(); }
- /**
- * Sync discovered items to config.yml so admins can see and configure them.
- * Called after each scan cycle. Only writes items not already in config.
- */
- public void syncToConfig() {
- org.bukkit.configuration.file.YamlConfiguration config = (org.bukkit.configuration.file.YamlConfiguration) plugin.getConfig();
- boolean changed = false;
-
- for (java.util.Map.Entry<String, CustomMarketItem> entry : itemsById.entrySet()) {
- String canonicalId = entry.getKey();
- CustomMarketItem item = entry.getValue();
- String path = "discovered-items." + canonicalId;
-
- // Only add if not already in config (admin may have customized it)
- if (!config.contains(path)) {
- config.set(path + ".source-plugin", item.getSourcePlugin());
- config.set(path + ".display-name", item.getDisplayName());
- config.set(path + ".category", item.getCategory());
- config.set(path + ".buy-price", item.getBuyPrice().doubleValue());
- config.set(path + ".sell-price", item.getSellPrice().doubleValue());
- config.set(path + ".enabled", item.isEnabled());
- if (item.getPdcKey() != null) config.set(path + ".pdc-key", item.getPdcKey());
- if (item.getModelDataKey() != null) config.set(path + ".model-data-key", item.getModelDataKey());
- if (item.getPluginNativeId() != null) config.set(path + ".plugin-native-id", item.getPluginNativeId());
- changed = true;
- }
- }
-
- if (changed) {
- plugin.saveConfig();
- plugin.getComponentLogger().info("[CustomItems] Config updated with newly discovered items.");
- }
- }
-
 /**
   * Load discovered item entries from config.yml.
   *

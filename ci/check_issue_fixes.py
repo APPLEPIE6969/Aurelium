@@ -1373,6 +1373,12 @@ check(
     and 'messages.yml' not in read('pom.xml'),
     'a message file that is never loaded is a trap for translators',
 )
+check(
+    'dead code: the custom item registry has no unreachable methods',
+    'deleteCustomItem' not in read('src/main/java/com/aureleconomy/scanner/CustomItemRegistry.java')
+    and 'syncToConfig' not in read('src/main/java/com/aureleconomy/scanner/CustomItemRegistry.java'),
+    'the /customitems command has no delete and the scan never syncs to config',
+)
 
 print()
 print(f'{checks - len(failures)}/{checks} checks passed')
