@@ -2375,7 +2375,12 @@ function pct(a, b) {
 }
 
 function money(amount, currency, symbol) {
-    const n = Number(amount || 0);
+    // A value that is not a number has to read as zero. Number('abc') is NaN,
+    // and NaN.toLocaleString() is "NaN", which is what a player saw when the
+    // server sent something unexpected. A number that is not finite is the
+    // same problem in another shape.
+    const parsed = Number(amount);
+    const n = Number.isFinite(parsed) ? parsed : 0;
     const text = n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     return symbol ? `${symbol}${text}` : `${text} ${currency || ''}`.trim();
 }

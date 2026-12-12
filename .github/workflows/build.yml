@@ -94,6 +94,16 @@ jobs:
             # persisted-state assertion into "persisted None"; these pin it.
             echo "=== ci/test_mysql_binding.py ==="
             python3 ci/test_mysql_binding.py
+      - name: Dashboard javascript suites
+        run: |
+          # The browser side suites run the real functions out of app.js, so a
+          # change there that breaks the dashboard is caught before a server
+          # ever starts. They used to run only on the maintainer's machine.
+          node --check src/main/resources/web/app.js
+          for suite in test_market test_stepper test_currency test_orders test_bid_quantity test_money_amount; do
+            echo "=== ci/$suite.js ==="
+            node "ci/$suite.js"
+          done
       - name: Set up JDK ${{ matrix.jdk }}
         uses: actions/setup-java@v5
         with:

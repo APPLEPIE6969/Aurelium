@@ -1343,6 +1343,24 @@ check(
         read('src/test/java/com/aureleconomy/config/ConfigMigrationTest.java')),
 )
 
+# --------------------------------------------------------------------------
+# L9: money() rendered "$NaN" for a value it could not read, because
+# Number('abc') is NaN and the old guard only replaced a falsy amount.
+# --------------------------------------------------------------------------
+app_js = read('src/main/resources/web/app.js')
+check(
+    'L9 the dashboard refuses to render a value it cannot read',
+    'Number.isFinite(parsed) ? parsed : 0' in app_js
+    and 'Number(amount || 0)' not in app_js,
+    'NaN.toLocaleString() is "NaN", which is what a player saw',
+)
+check(
+    'L9 the money amount suite exists',
+    "'a non-numeric string'" in read('ci/test_money_amount.js')
+    and "'Infinity'" in read('ci/test_money_amount.js')
+    and "'undefined'" in read('ci/test_money_amount.js'),
+)
+
 print()
 print(f'{checks - len(failures)}/{checks} checks passed')
 if failures:
