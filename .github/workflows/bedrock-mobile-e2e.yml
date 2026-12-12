@@ -49,6 +49,8 @@ jobs:
           if [ ! -s paper.jar ]; then echo "FAIL: paper.jar empty"; exit 1; fi
       - name: Download Geyser and Floodgate
         run: |
+          # The folder has to exist before curl writes into it.
+          mkdir -p plugins
           curl -sL "${{ env.GEYSER_URL }}" -o plugins/Geyser-Spigot.jar
           curl -sL "${{ env.FLOODGATE_URL }}" -o plugins/Floodgate-Spigot.jar
           echo "${{ env.GEYSER_SHA256}}  plugins/Geyser-Spigot.jar" | sha256sum -c -
