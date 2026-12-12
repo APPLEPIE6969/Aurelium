@@ -1,5 +1,147 @@
 # Aurelium - Patch Notes
 
+## v1.5.5 - A Safer Economy, and a Dashboard That Behaves
+
+Every entry below names the file it touched and the fix it belongs to. The
+player-facing summary of the same release is in
+[changelog.md](https://github.com/APPLEPIE6969/Aurelium/blob/v1.5.5/changelog.md).
+
+### Breaking Changes
+
+- **Money operations are synchronous on the calling thread (economy)** *(fixes C3-core)* - `withdraw`, `withdrawIfSufficient`, `deposit` and the new `transfer` write to the database before they answer. A method that answers before its write lands cannot report whether the write happened, and every money caller in the plugin was being told the money moved when it might not have. On a server whose database is remote this means the calling thread waits for the write.
+
+- **A web purchase that cannot be charged delivers nothing (web)** *(fixes H3c)* - `WebPurchaseExecutor.buy` and `CloudSyncManager.executeMarketWebBuy` charge first and deliver second, and a web sale pays before it takes. Neither path silently continued before.
+
+- **The dashboard API takes its token from a header (web)** *(fixes M13)* - `?token=` on the address is refused with a 401. A token in a URL ends up in browser history and in every log between the browser and the server. The dashboard page still receives the token in its own address, scrubs it, and sends it as a header from then on.
+
+- **The player-facing texts moved out of `config.yml` into `messages.yml` (config, new file)** *(fixes F8)* - the values an owner had in `config.yml` are copied into the new file on the first start, so nothing is lost. The keys in `config.yml` are no longer read.
+
+### Money
+
+- **The auction bid path charges the bidder and refunds the one it displaced (auction)** *(fixes C1)* - `AuctionManager.bid` now takes the money inside the same lock that moves the auction, and reports what happened instead of answering that it worked.
+
+- **A failed balance read no longer creates a balance (economy)** *(fixes C4)* - the read path asked the cache, and a miss wrote a zero row before the real read. The row is only written when the write itself succeeds.
+
+- **`/pay` moves money or moves nothing (economy)** *(fixes C3)* - one transaction on the shared connection under the write lock, so a failure on either leg rolls the other back. Paying yourself is a successful no-op.
+
+- **An offer is sold once, to the bidder who paid (auction)** *(fixes C2)* - the offer is claimed and settled in one step, so two buyers cannot both be handed the same item.
+
+- **A buy order removes the slots it counted (orders)** *(fixes C5)* - the fill took the items and counted them separately, so a second fill could find the same slots again.
+
+- **A BIN purchase carries a quantity, never a price (auction)** *(fixes H4)* - the browser sent the unit price in the quantity field, so a listing priced at 100.50 bought 100 units.
+
+- **Cancelling a buy order and filling it cannot both pay out (orders)** *(fixes H6)* - the cancel claims the row before it refunds, so the fill and the cancel cannot both move the escrow.
+
+- **A dashboard purchase is delivered once, even after a restart (web)** *(fixes H9)* - the purchase is claimed in the database before it executes, and the cloud path inherits the blacklist and the amount caps the local path already had.
+
+- **The purchase queue is pooled and each purchase settles once (web)** *(fixes H10, M7)* - the queue had one connection for every thread and flipped its autoCommit to make a claim, so an enqueue could be rolled back after the browser had the id. The claim is a single `UPDATE ... RETURNING`, the completion is a compare-and-set, and a fill order stays processing until its persisted counter moves.
+
+- **A price typed by a player is refused before it becomes a number (economy)** *(fixes H5)* - `PriceParser` caps the value and refuses the exponent notation that used to read as an enormous number.
+
+- **Money columns are exact and there is a ledger for them (database)** *(fixes F1, F4)* - migration v7 adds `transaction_ledger` and retypes the money columns to `DECIMAL(18,2)` on MySQL. The writer is a bounded queue flushed every five seconds and on disable, and `/eco history <player>` reads it back a page at a time. The retype is skipped on SQLite on purpose: `DECIMAL` there is NUMERIC affinity and would rewrite every money table for a type name, and the write path's `setScale(2)` already bounds the drift.
+
+- **Every rounding of money goes through one policy (economy, new file)** *(fixes L5)* - `MoneyFormat` holds the scale and the mode, and every amount the plugin stores or shows is rounded HALF_UP. The economy layer used HALF_EVEN while the prices used HALF_UP, so a balance and the price that produced it could disagree in the last cent.
+
+- **An offline earning is recorded and announced in its own currency (economy, listeners)** *(fixes M14)* - `OfflineEarnings.record` is the only insert into `offline_earnings`, and it writes the currency. The join message formats with that currency and falls back to the default one for the rows that predate the column.
+
+- **A market item is registered once and an order-only item is in the catalogue (market)** *(fixes M8, M9)* - the scanner registered a custom item under two keys, and the buy-order catalogue missed the items that only exist as an order.
+
+### Auction House And Market
+
+- **The search query survives pages and rebuilds (gui)** *(fixes M1)* - `GuiSearchView` carries the query and the page together, so a rebuild cannot lose either.
+
+- **The item that is sold is the item the window holds (sell, market)** *(fixes M2, M3)* - `MarketItemFactory` is the one place that builds the stack an entry means, and it is what the price, the count and the removal all use.
+
+- **A collected item is the item that was listed (auction)** *(fixes M4)* - the bin keeps the canonical stack and hands that over, not the copy the window drew.
+
+- **The collection bin is drawn from a snapshot and claimed off the thread (gui, auction)** *(fixes M6)* - the bin used to be read out of the database once a second while it was open, and the claim ran on the main thread.
+
+- **The auction house has pages (gui)** *(fixes F5)* - 45 listings a page, with the page living in the same view as the search, so a player who searched pages through the matches.
+
+- **A purchase message tells you what you bought (auction)** *(fixes L6)* - the count after "of" is what the listing held, and the full-stack message no longer prints the count twice and loses the price.
+
+- **A toggled-off custom item stays off (scanner)** *(fixes H7)* - the flag survives a restart, the market is told about it, and the sell, auction and web paths refuse the item.
+
+- **Mining a spawner needs the permission and Silk Touch by default (listeners, config)** *(fixes H8)* - `spawners.require-silk-touch` ships as true and `config-version` moves with it.
+
+- **`/stocks` has its own permission (commands)** *(fixes M5)* - `aureleconomy.stocks` ships as true.
+
+### Dashboard And Web
+
+- **Dashboard sessions are throttled and the request bodies are bounded (web)** *(fixes F3)* - a token bucket of 10 requests a second with a burst of 20 answers 429 with a retry hint, a body over 64 KB answers 413, and a search over 64 characters answers 400. The catalogue is parsed once per publish instead of once per request.
+
+- **The dashboard API answers with a strict referrer policy (web)** *(fixes M13)* - every response carries `Referrer-Policy: no-referrer`, set before the routing so the errors carry it too.
+
+- **The allowed websites are honoured (web, config)** *(fixes L8)* - `web.local.cors-allowed-origins` is read now. It was shipped and read by nothing, so a site that was told it could call the API was refused by the browser.
+
+- **An unreadable amount is rendered as zero (web)** *(fixes L9)* - `money()` in `app.js` reads the value and anything that is not a finite number is zero. `Number('abc')` is NaN, and `NaN.toLocaleString()` is "NaN".
+
+- **A browser can say that a purchase is the same purchase twice (web)** *(fixes F7)* - the queue stores an idempotency key with the purchase and hands back the purchase that already used it, and the executor skips a key it already executed. A queue file from before the key existed has the column added when the queue opens.
+
+- **The dashboard has a Log out button (web)** *(fixes dead code item 14)* - the `POST /logout` endpoint existed and was documented, and no page could reach it.
+
+- **The api key is kept out of the registration log (cloud)** *(fixes L7)* - the log used to show the first eight characters of the key.
+
+- **The dashboard javascript suites run in CI (ci, workflow)** - they only ever ran on the maintainer's machine, so a change to `app.js` could pass the build and break the dashboard.
+
+### Database And Startup
+
+- **Finished auctions, old earnings and old backups are cleaned up (database, new file)** *(fixes L4)* - `RetentionPolicy` removes ended and collected auctions, the earnings nobody came back for and the plugin's own backup files. The windows are `database.retention.*`, and 0 disables one.
+
+- **The vault plugin is downloaded in the background and checked (utils, new file)** *(fixes M12)* - the download is async, staged beside the target and moved into place only when its size and its SHA-256 match the pinned Vault release. The timeouts come from the config.
+
+- **Old text timestamps are normalised before the columns are retyped (database)** *(fixes M11)* - the migration converts the text timestamps first and alters the columns last, and the rollback test forces a real mid-migration failure.
+
+- **The registrations are written before the database closes (scanner)** *(fixes L3)* - the registry is flushed on disable instead of waiting for the next start.
+
+- **A player's scan cooldown is cleared when they leave (scanner)** *(fixes L2)* - the map was never cleared, so the cooldown grew for the whole life of the server.
+
+- **The update check runs once per start (startup)** *(fixes L1)* - it ran twice, once from the command and once from the enable.
+
+### Features
+
+- **A phone player buys a stack with a plain tap (market, gui, new files)** *(fixes F2)* - `BulkBuyService` decides it from an explicit session toggle first and the Floodgate device second, and the purchase goes through the handler the shift-click already used. Floodgate is optional and reached through one wrapper that answers null when it is not installed.
+
+- **Admins can reset and restore market prices (market, commands)** *(fixes F6)* - `/eco pricereset`, `/eco pricesnapshot` and `/eco pricerestore`. The config is saved off the main thread and the flag that says the prices changed is volatile, because the save runs on another thread.
+
+- **The texts live in their own file (utils, new file, resources)** *(fixes F8)* - `Messages` writes `messages.yml` on the first start, copies the values the owner had in `config.yml` into it and falls back to the packaged default for a key that is not there.
+
+### Tests
+
+- **`MoneyInvariantTest` (economy, new file)** - the ledger harness every money test uses. It sums `player_balances`, `offline_earnings` and the unfilled remainder of every active buy order, and it names the three cases a money test can have: value moved, value minted, value burned.
+
+- **`DatabaseConcurrencyTest` (database)** - the pooled provider under concurrent money traffic, the borrow ownership rules and the per-connection PRAGMAs. The players repository test now runs through the production path that replaced the repository.
+
+- **`RetentionPurgeTest` (database, new file)** - over a real SQLite database: an ended and collected auction past the window goes with its offers, and an uncollected one, an active one and one inside the window stay.
+
+- **`MoneyRoundingTest` (economy, new file)** - the rounding table, and the half cent cases at the storage boundary: a deposit of 0.005 mints 0.01, a withdrawal of 0.005 empties a one-cent balance, and it is refused against an empty one.
+
+- **`PurchaseUnitsMessageTest` (gui, new file)** - the real market window: a plain tap on a phone withdraws exactly 64 unit prices and asks the inventory check for 64, a plain tap on a desktop still buys one, and a shift-click still buys 64.
+
+- **`DashboardAuthTest`, `DashboardCorsTest` (web, new files)** - the token is refused in a query and accepted in a header, every response carries the referrer policy, and an origin that is on the list is answered while one that is not is not.
+
+- **`AuctionPaginationTest` (gui, new file)** - 50 listings: the first page holds 45, the next arrow opens the rest, a search is applied before the page is cut, and there is no next arrow when everything fits.
+
+- **`PriceAdminTest` (market, new file)** - the reset puts the base price back, a reset of one entry leaves the others alone, a snapshot can be restored after the prices moved, and there is nothing to restore when no snapshot was taken.
+
+- **`PurchaseIdempotencyTest`, `SqlitePurchaseIdempotencyTest` (webstore, new files)** - the same key gives the same purchase in both queues, a different key a different one, another player's key is not the same purchase, and a queue file from before the key existed still opens and deduplicates.
+
+- **`MessagesTest` (utils, new file)** - the file is written on the first start, an edited file is what the plugin reads, a key the owner deleted falls back to the packaged default, the owner's config values are copied into the file, and a file that is already there is not overwritten.
+
+- **`BulkBuyServiceTest`, `BulkBuyPurchaseTest` (market, gui, new files)** - the detection matrix (no Floodgate, Android, iOS, every console and desktop, the config off, the permission, the manual override both ways) and the purchase that goes through the existing handler.
+
+### Dead Code
+
+- The unused `messages.yml` was removed and is now the message source (F8).
+- `CustomItemRegistry.syncToConfig` and `deleteCustomItem`, `DatabaseManager.dropTables` and `players`, the `PlayerRepository` and `Repository` classes, `DatabaseType.getDefaultPort`, `Schema.truncate` and `Schema.drop`, `TradeVolumeTracker.volume24h` and `trades24h`, `AuctionItem.isCollected` and `setCollected`, `Offer.setStatus`, `WebSnapshotCache.customItemsJson`, `hasCustomItems` and `publishedAt` with `WebSnapshot.buildCustomItems`, `DashboardApiHandler.formatAmount`, `app.js` `escJs` and `CustomItemsGUI.refreshAllViewers` are gone. The `POST /logout` endpoint got a button instead.
+
+### Notes
+
+- Every fix above ships with a test that fails on the old code, and every test was mutation-verified: the target line was changed back and the test was watched to fail.
+- `config-version` moved from 2 to 8 over the release. The config is migrated on startup and the console says so. The database schema is at v7 and is migrated on startup as well.
+- The money API was moved onto the honest methods one call site at a time. Each move is in its own commit with its own test, so a money change is never hidden inside a bigger one.
+- The static contract checks in `ci/check_issue_fixes.py` were extended with every fix in this release, and each new contract was mutation-verified as well.
+
 ## v1.5.4.1 - Dashboard Market Item Identity, and an honest money API
 
 ### Breaking Changes

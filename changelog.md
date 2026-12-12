@@ -1,5 +1,69 @@
 # Aurelium - Changelog
 
+## v1.5.5 - A Safer Economy, and a Dashboard That Behaves
+
+*This release is about money not going missing, listings not going invisible, and a dashboard that does what its buttons say. The developer patch notes cover the same changes file by file and are at [patchnotes.md](https://github.com/APPLEPIE6969/Aurelium/blob/v1.5.5/patchnotes.md).*
+
+### What Was Wrong
+
+- **Several ways to be charged twice or not at all** - the auction house took a bid without taking the money, a failed balance read could invent a balance, filling a buy order could pay out and take the items twice, and a dashboard purchase that was retried after a timeout could be charged again. None of these were visible from inside the game: the server said the money moved before the database had agreed.
+- **Money was rounded two different ways** - a balance and the price that produced it could disagree in the last cent, depending on which path the number took.
+- **The auction house showed the first 45 listings and nothing else** - on a busy server every listing after that was invisible to buyers and expired unsold.
+- **The dashboard could show a price of "NaN"** and, until this release, a player who opened their dashboard link from another website could have that website read their dashboard.
+- **Finished data piled up forever** - ended auctions, old earnings that were never collected, and a database backup for every plugin update stayed in your files for good.
+- **Some settings did nothing** - the list of websites allowed to reach your dashboard was read by no code, and the text file for translations was never loaded, so a server owner who translated their messages changed nothing at all.
+
+### What's New
+
+- **You can end a player's dashboard link from the dashboard itself** - the header has a Log out button now. It tells the server to revoke that link straight away, so it stops working for anyone who still has it.
+- **Phone players can buy a stack with one tap** - buying a stack needed a shift-click, which is awkward on a phone. A player on Android or iOS, through the Bedrock bridge, now has their plain tap buy the stack, and every player can switch that on by hand.
+- **The auction house has pages** - all of your listings are reachable now, not just the first 45, and a search pages through the matches it found rather than through everything.
+- **Admins can put the prices back** - three new commands under `/eco`: one puts the configured price back for an item or for everything, one saves the current prices, and one restores them. If prices ever run away, the recovery is one command instead of a hand edit of the config while the server is stopped.
+- **A dashboard purchase cannot be charged twice** - the dashboard now marks each purchase, so a click that is sent twice, or retried because the answer never arrived, is one purchase.
+- **Every movement of money is recorded** - the plugin keeps a history of who paid whom, what was bought and what it cost, and `/eco history <player>` reads it.
+- **Old data is cleaned up** - ended auctions that both sides have collected, earnings nobody came back for, and old database backups are removed on a schedule. The windows are yours to set.
+- **The texts are in their own file** - the file for translations is now the source of the messages the plugin shows. It is written on the first start, the values you had set before are copied into it, and a message you delete falls back to the one that came with the plugin.
+
+### Bug Fixes
+
+- **Bids and purchases now move the money before they move the items.** If the payment cannot be made, nothing is delivered, and if a payout fails, your items are not taken away.
+- **A buy order that is filled and cancelled at the same time cannot pay out twice.**
+- **A price you type can no longer become a number that takes the server's memory.** A price with an exponent in it used to be read as an enormous number, which could slow the server down badly.
+- **The dashboard is now throttled and its request bodies are bounded**, so one page in a loop cannot take the dashboard down for everybody.
+- **A collected item is the item you listed**, not a copy of what the window drew.
+- **The collection bin is drawn from a snapshot** rather than being read out of the database once a second, and collecting an item no longer blocks the server while it happens.
+- **The search box keeps its query** when you turn a page or when the window is rebuilt.
+- **An item you sell is priced as the item the window is holding**, and the same price is used everywhere: in game, on the dashboard and in the cloud.
+- **A custom item is registered once**, order-only items are in the buy-order catalogue, items with the same lore but different materials are no longer treated as the same item, and registrations are written to the database before the server stops.
+- **Mining a spawner now needs the permission and, by default, Silk Touch.** `/stocks` needs its own permission too.
+- **Offline earnings are announced in the currency they were paid in.**
+- **The database reads old text timestamps correctly**, and a migration that fails halfway now rolls back.
+- **The update check runs once per start**, and a player's scan cooldown is cleared when they leave.
+- **The dashboard's price and the price you were charged are the same number to the last cent.**
+- **The dashboard never shows "NaN"** for an amount it could not read.
+- **A purchase message tells you what you bought**, without counting the items twice.
+
+### Security
+
+- **A dashboard link cannot be used as a password in a web address.** The link used to be accepted as part of the address, which put a live session into browser history and into every log between the browser and the server. It is now sent as a header, and the browser is told not to pass the address on.
+- **The dashboard API answers with a strict referrer policy**, so a page cannot learn where a player came from.
+- **The Vault plugin is downloaded in the background and checked against a known checksum** before it is put in your plugins folder. It no longer holds up the server's start while it downloads.
+- **Your cloud dashboard key is no longer written to the log**, not even partly.
+- **The websites allowed to reach your dashboard are now honoured**, and the setting that was there but unused now does what it says.
+
+### What You Need To Do
+
+Nothing for the ordinary case. Take the download that matches your Minecraft version, the same as always.
+
+Two things changed where you might want to look:
+
+- **The messages moved out of your config file into a new file next to it**, the messages file. The texts you had set are copied into it, so nothing is lost. The new file is written on the first start and is yours to edit from then on.
+- **Your database is upgraded on the first start** to add the money history and to store prices exactly. It happens once, on startup, and the console tells you when it is done. **Take a backup of your database before the first start on a new version**, the same as for any upgrade.
+
+If you want the old texts back in your config file, they are still there and still ignored. Nothing reads them any more.
+
+---
+
 ## v1.5.4.1 - Dashboard Market Item Fix
 
 *Aurelium builds each market item at the moment you buy or sell it, so the item you end up with always matches the item the dashboard showed you. This release finishes that for the two kinds of item that share one base item between them: mob spawners and enchanted books. The developer patch notes cover the same change file by file and are at [patchnotes.md](https://github.com/APPLEPIE6969/Aurelium/blob/v1.5.4.1/patchnotes.md).*
