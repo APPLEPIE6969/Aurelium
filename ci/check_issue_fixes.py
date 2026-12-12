@@ -1490,8 +1490,19 @@ check(
 check(
     'F2 the toggle item and the command are there',
     'BulkBuyIcon.SLOT' in shop_src and 'BulkBuyIcon.SLOT' in market_gui_src
+    and 'inventory.setItem(BulkBuyIcon.CATEGORY_SLOT, BulkBuyIcon.build(plugin, player));' in shop_src
+    and 'inventory.setItem(BulkBuyIcon.SLOT, BulkBuyIcon.build(plugin, player));' in market_gui_src
     and 'args[0].equalsIgnoreCase("bulk")' in market_cmd_src,
     'a player who cannot shift-click needs a way to ask for a stack',
+)
+check(
+    'F2 the mobile end-to-end job exists',
+    os.path.exists(os.path.join(ROOT, '.github/workflows/bedrock-mobile-e2e.yml'))
+    and os.path.exists(os.path.join(ROOT, 'ci/bedrock-bot.js'))
+    and 'deviceOS: DEVICE_OS' in read('ci/bedrock-bot.js')
+    and 'Auto-enabled bulk-buy for PhoneBot (GOOGLE)' in read(
+        '.github/workflows/bedrock-mobile-e2e.yml'),
+    'the detection is only believable with a real Bedrock client on it',
 )
 check(
     'F2 the shipped config carries the bulk-buy section',

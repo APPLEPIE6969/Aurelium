@@ -81,6 +81,11 @@ public class MarketGUI extends GUIHolder {
                 .name(Component.text("Search Items", NamedTextColor.AQUA))
                 .lore(Component.text("Click to search by name", NamedTextColor.GRAY))
                 .build());
+
+        // The bulk-buy toggle (F2), here as well as in the item view, so a
+        // player sees it before they browse and the device is looked at as soon
+        // as the market opens.
+        inventory.setItem(BulkBuyIcon.SLOT, BulkBuyIcon.build(plugin, player));
     }
 
     private void setupSearch() {
@@ -210,6 +215,13 @@ public class MarketGUI extends GUIHolder {
                 new MarketGUI(plugin, player, slots.get(slot), GuiSearchView.none()).open(player);
             } else if (slot == 46) {
                 promptSearch(player);
+            } else if (slot == BulkBuyIcon.SLOT) {
+                boolean bulk = plugin.getBulkBuyService().toggle(player);
+                player.sendMessage(Component.text(bulk
+                        ? "Bulk buying on: a plain tap buys " + plugin.getBulkBuyService().amount() + " at once."
+                        : "Bulk buying off: a plain tap buys 1 at a time.",
+                        bulk ? NamedTextColor.GREEN : NamedTextColor.GRAY));
+                new MarketGUI(plugin, player, category, search).open(player);
             }
         } else {
             if (slot == 45 || (slot == 49 && search.active())) {

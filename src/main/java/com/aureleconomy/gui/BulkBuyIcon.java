@@ -26,6 +26,9 @@ public final class BulkBuyIcon {
     /** The corner slot of the 54 slot windows. */
     public static final int SLOT = 52;
 
+    /** The corner slot of the 27 slot category window. */
+    public static final int CATEGORY_SLOT = 26;
+
     private BulkBuyIcon() {
     }
 

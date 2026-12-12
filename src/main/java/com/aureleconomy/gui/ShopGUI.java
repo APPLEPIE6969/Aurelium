@@ -117,6 +117,11 @@ public class ShopGUI extends GUIHolder {
             idx++;
         }
 
+        // The bulk-buy toggle (F2) is here as well as in the item view, so a
+        // player sees it before they browse and the device is looked at as soon
+        // as the market opens.
+        inventory.setItem(BulkBuyIcon.CATEGORY_SLOT, BulkBuyIcon.build(plugin, player));
+
         ItemStack search = new ItemStack(Material.COMPASS);
         ItemMeta sMeta = search.getItemMeta();
         sMeta.displayName(MM.deserialize("<aqua><bold>🔍 Search Items</bold></aqua>")
@@ -280,6 +285,8 @@ public class ShopGUI extends GUIHolder {
                 new ShopGUI(plugin, clicker, categorySlots.get(slot), GuiSearchView.none()).open(clicker);
             } else if (slot == 4) {
                 promptSearch(clicker);
+            } else if (slot == BulkBuyIcon.CATEGORY_SLOT) {
+                toggleBulkMode(clicker);
             }
             return;
         }
@@ -331,12 +338,7 @@ public class ShopGUI extends GUIHolder {
         }
 
         if (slot == BulkBuyIcon.SLOT) {
-            clicker.playSound(clicker.getLocation(), Sound.UI_BUTTON_CLICK, 0.5f, 1.0f);
-            boolean bulk = plugin.getBulkBuyService().toggle(clicker);
-            clicker.sendMessage(MM.deserialize(bulk
-                    ? "<green>Bulk buying on: a plain tap buys <white>" + plugin.getBulkBuyService().amount()
-                            + "</white> at once.</green>"
-                    : "<gray>Bulk buying off: a plain tap buys <white>1</white> at a time.</gray>"));
+            toggleBulkMode(clicker);
             refreshItems();
             return;
         }
@@ -344,6 +346,16 @@ public class ShopGUI extends GUIHolder {
         if (itemSlots.containsKey(slot)) {
             handleBuy(clicker, itemSlots.get(slot), event.isShiftClick());
         }
+    }
+
+    /** Turns bulk buying on or off for this session and says what it now does. */
+    private void toggleBulkMode(Player clicker) {
+        clicker.playSound(clicker.getLocation(), Sound.UI_BUTTON_CLICK, 0.5f, 1.0f);
+        boolean bulk = plugin.getBulkBuyService().toggle(clicker);
+        clicker.sendMessage(MM.deserialize(bulk
+                ? "<green>Bulk buying on: a plain tap buys <white>" + plugin.getBulkBuyService().amount()
+                        + "</white> at once.</green>"
+                : "<gray>Bulk buying off: a plain tap buys <white>1</white> at a time.</gray>"));
     }
 
     private void handleBuy(Player buyer, MarketEntry entry, boolean shift) {
