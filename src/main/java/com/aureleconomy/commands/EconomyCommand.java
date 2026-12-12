@@ -107,22 +107,20 @@ public class EconomyCommand implements CommandExecutor, TabCompleter {
  try {
  OfflinePlayer target = Bukkit.getOfflinePlayer(targetName);
  BigDecimal bal = plugin.getEconomyManager().getBalance(target, finalCurrency);
- String prefix = plugin.getConfig().getString("prefix", "<gold>[AurelEconomy] <gray>");
+ String prefix = plugin.getMessages().get("prefix");
 
  Bukkit.getScheduler().runTask(plugin, () -> {
  try {
  String formatted = plugin.getEconomyManager().format(bal, finalCurrency);
  String symbol = plugin.getEconomyManager().getCurrencySymbol(finalCurrency);
  if (sender instanceof Player p && target.getUniqueId().equals(p.getUniqueId())) {
- String msg = plugin.getConfig().getString("economy.balance",
- "Balance (%currency%): %amount%%symbol%");
+ String msg = plugin.getMessages().get("economy.balance");
  sender.sendMessage(mm.deserialize(prefix + msg
  .replace("%currency%", finalCurrency)
  .replace("%amount%", formatted)
  .replace("%symbol%", symbol)));
  } else {
- String msg = plugin.getConfig().getString("economy.balance-other",
- "Balance of %player% (%currency%): %amount%%symbol%");
+ String msg = plugin.getMessages().get("economy.balance-other");
  sender.sendMessage(mm.deserialize(prefix + msg
  .replace("%player%", target.getName() != null ? target.getName() : targetName)
  .replace("%currency%", finalCurrency)
@@ -205,8 +203,7 @@ public class EconomyCommand implements CommandExecutor, TabCompleter {
  String formatted = plugin.getEconomyManager().format(amount, currency);
  String symbol = plugin.getEconomyManager().getCurrencySymbol(currency);
 
- String payMsg = plugin.getConfig().getString("economy.paid",
- "<green>You paid <white>%player% <yellow>%amount%%symbol%")
+ String payMsg = plugin.getMessages().get("economy.paid")
  .replace("%player%", target.getName() != null ? target.getName() : targetName)
  .replace("%amount%", formatted)
  .replace("%symbol%", symbol)
@@ -216,8 +213,7 @@ public class EconomyCommand implements CommandExecutor, TabCompleter {
  if (target.isOnline()) {
  Player op = target.getPlayer();
  if (op != null) {
- String recvMsg = plugin.getConfig().getString("economy.received",
- "<green>You received <yellow>%amount%%symbol% <green>from <white>%player%")
+ String recvMsg = plugin.getMessages().get("economy.received")
  .replace("%player%", player.getName())
  .replace("%amount%", formatted)
  .replace("%symbol%", symbol)
@@ -303,14 +299,14 @@ public class EconomyCommand implements CommandExecutor, TabCompleter {
  try {
  OfflinePlayer target = Bukkit.getOfflinePlayer(targetName);
  String displayName = target.getName() != null ? target.getName() : targetName;
- String prefix = plugin.getConfig().getString("prefix", "<gold>[AurelEconomy] <gray>");
+ String prefix = plugin.getMessages().get("prefix");
 
  switch (action) {
  case "give":
  plugin.getEconomyManager().deposit(target, amount, currency, LedgerReason.ADMIN_GIVE, null, null);
  Bukkit.getScheduler().runTask(plugin, () ->
  sender.sendMessage(mm.deserialize(prefix +
- plugin.getConfig().getString("economy.admin-give", "Gave %player% %amount% (%currency%)")
+ plugin.getMessages().get("economy.admin-give")
  .replace("%player%", displayName)
  .replace("%currency%", currency)
  .replace("%amount%", plugin.getEconomyManager().format(amount, currency))
@@ -320,7 +316,7 @@ public class EconomyCommand implements CommandExecutor, TabCompleter {
  plugin.getEconomyManager().withdraw(target, amount, currency, LedgerReason.ADMIN_TAKE, null, null);
  Bukkit.getScheduler().runTask(plugin, () ->
  sender.sendMessage(mm.deserialize(prefix +
- plugin.getConfig().getString("economy.admin-take", "Took %amount% (%currency%) from %player%")
+ plugin.getMessages().get("economy.admin-take")
  .replace("%player%", displayName)
  .replace("%currency%", currency)
  .replace("%amount%", plugin.getEconomyManager().format(amount, currency))
@@ -330,7 +326,7 @@ public class EconomyCommand implements CommandExecutor, TabCompleter {
  plugin.getEconomyManager().setBalance(target, amount, currency);
  Bukkit.getScheduler().runTask(plugin, () ->
  sender.sendMessage(mm.deserialize(prefix +
- plugin.getConfig().getString("economy.admin-set", "Set balance of %player% to %amount% (%currency%)")
+ plugin.getMessages().get("economy.admin-set")
  .replace("%player%", displayName)
  .replace("%currency%", currency)
  .replace("%amount%", plugin.getEconomyManager().format(amount, currency))

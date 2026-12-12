@@ -46,6 +46,8 @@ private com.aureleconomy.market.BulkBuyService bulkBuyService;
     private VaultEconomy vaultEconomy;
     private com.aureleconomy.web.WebServer webServer;
     private com.aureleconomy.web.CloudSyncManager cloudSync;
+    /** The player-facing texts, in their own file (F8). */
+    private com.aureleconomy.utils.Messages messages;
     private CustomItemRegistry customItemRegistry;
     private UnifiedItemScanner unifiedScanner;
 
@@ -58,6 +60,12 @@ private com.aureleconomy.market.BulkBuyService bulkBuyService;
 
         // Save/Update config with latest keys and comments
         upgradeConfig();
+
+        // F8: the player-facing texts live in their own file now. It is loaded
+        // after the config, because the values an owner had in the config are
+        // copied into it.
+        messages = new com.aureleconomy.utils.Messages(this);
+        messages.load();
 
         // Auto-Install Vault if missing. After upgradeConfig, so the vault.*
         // timeouts are present on the first start after this update.
@@ -347,6 +355,7 @@ private com.aureleconomy.market.BulkBuyService bulkBuyService;
     public com.aureleconomy.market.MarketManager getMarketManager() { return marketManager; }
     public com.aureleconomy.market.TradeVolumeTracker getTradeVolumeTracker() { return tradeVolumeTracker; }
     public com.aureleconomy.market.BulkBuyService getBulkBuyService() { return bulkBuyService; }
+    public com.aureleconomy.utils.Messages getMessages() { return messages; }
     public com.aureleconomy.auction.AuctionManager getAuctionManager() { return auctionManager; }
     public com.aureleconomy.utils.ChatPromptManager getChatPromptManager() { return chatPromptManager; }
     public com.aureleconomy.orders.OrderManager getOrderManager() { return orderManager; }

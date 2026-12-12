@@ -103,6 +103,10 @@ class EconomyTransferTest {
         plugin = mock(AurelEconomy.class);
         when(plugin.getConfig()).thenReturn(config);
         when(plugin.getDataFolder()).thenReturn(dataFolder);
+        // F8: the texts come from messages.yml now, not from the config.
+        com.aureleconomy.utils.Messages texts = new com.aureleconomy.utils.Messages(plugin);
+        texts.load();
+        when(plugin.getMessages()).thenReturn(texts);
         when(plugin.getComponentLogger()).thenReturn(mock(net.kyori.adventure.text.logger.slf4j.ComponentLogger.class));
         when(plugin.isEnabled()).thenReturn(true);
 
@@ -168,7 +172,8 @@ class EconomyTransferTest {
         // amount whenever the withdraw silently failed.
         MoneyInvariants.assertMoneyUnchanged(observer, "a /pay payment", before);
 
-        assertEquals("You paid target 125.00A", lastMessage());
+        // The text is the one from messages.yml (F8).
+        assertEquals("You paid 125.00A to target.", lastMessage());
         verify(economy, never()).withdraw(any(OfflinePlayer.class), any(BigDecimal.class), anyString());
         verify(economy, never()).deposit(any(OfflinePlayer.class), any(BigDecimal.class), anyString());
     }

@@ -1366,14 +1366,8 @@ check(
 # Dead code: every string the plugin shows is hardcoded or read from
 # config.yml. The messages.yml that shipped beside it was never loaded by any
 # code, so it told a translator their work would be read and changed nothing.
+# It became the message source in F8, so the contract for it lives there.
 # --------------------------------------------------------------------------
-check(
-    'dead code: the unused messages.yml resource is gone',
-    not os.path.exists(os.path.join(ROOT, 'src/main/resources/messages.yml'))
-    and 'messages.yml' not in read('README.md')
-    and 'messages.yml' not in read('pom.xml'),
-    'a message file that is never loaded is a trap for translators',
-)
 check(
     'dead code: the custom item registry has no unreachable methods',
     'deleteCustomItem' not in read('src/main/java/com/aureleconomy/scanner/CustomItemRegistry.java')
@@ -1658,6 +1652,47 @@ check(
         read('src/test/java/com/aureleconomy/webstore/PurchaseIdempotencyTest.java'))
     and 'theSameKeyGivesTheSamePurchase' in strip_comments(
         read('src/test/java/com/aureleconomy/webstore/SqlitePurchaseIdempotencyTest.java')),
+)
+
+# --------------------------------------------------------------------------
+# F8: messages.yml shipped with the plugin and was read by nothing, so an
+# owner who edited it saw no change.
+# --------------------------------------------------------------------------
+messages_src = strip_comments(read('src/main/java/com/aureleconomy/utils/Messages.java'))
+economy_cmd_src = strip_comments(read('src/main/java/com/aureleconomy/commands/EconomyCommand.java'))
+check(
+    'F8 the messages file is the source of the texts',
+    os.path.exists(os.path.join(ROOT, 'src/main/resources/messages.yml'))
+    and 'public String get(String key)' in messages_src
+    and 'messages.getString(key)' in messages_src
+    and 'defaults.getString(key)' in messages_src,
+    'a file that is read nowhere is a file that does nothing',
+)
+check(
+    'F8 the file is written on the first start and is not overwritten',
+    'writePackaged(file);' in messages_src
+    and 'if (!file.exists()) {' in messages_src,
+    'the owner has to be able to edit the file without it being replaced',
+)
+check(
+    'F8 the values the owner had in the config are copied into the file',
+    'migrateFromConfig(file);' in messages_src
+    and 'target.set(key, old);' in messages_src,
+    'a server that had customised its messages keeps them',
+)
+check(
+    'F8 the command reads the texts from the file',
+    'plugin.getMessages().get("economy.balance")' in economy_cmd_src
+    and 'plugin.getMessages().get("prefix")' in economy_cmd_src
+    and 'getConfig().getString("economy.balance' not in economy_cmd_src,
+    'the file has to be what the player sees',
+)
+check(
+    'F8 the messages test exists',
+    'theFileIsWrittenAndServed' in strip_comments(
+        read('src/test/java/com/aureleconomy/utils/MessagesTest.java'))
+    and 'theOwnersConfigValuesAreMigrated' in strip_comments(
+        read('src/test/java/com/aureleconomy/utils/MessagesTest.java')),
 )
 
 print()
