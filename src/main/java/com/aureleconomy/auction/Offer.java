@@ -44,10 +44,6 @@ public class Offer {
         return status;
     }
 
-    public void setStatus(OfferStatus status) {
-        this.status = status;
-    }
-
     public long getTimestamp() {
         return timestamp;
     }

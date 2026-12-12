@@ -78,18 +78,6 @@ public class TradeVolumeTracker {
         return out;
     }
 
-    /** Units traded for one key in the last 24 hours, or 0. */
-    public long volume24h(String itemKey) {
-        long[] v = volumeSince(24L * 60 * 60 * 1000).get(itemKey);
-        return v == null ? 0 : v[0];
-    }
-
-    /** Trades recorded for one key in the last 24 hours, or 0. */
-    public long trades24h(String itemKey) {
-        long[] v = volumeSince(24L * 60 * 60 * 1000).get(itemKey);
-        return v == null ? 0 : v[1];
-    }
-
     /** Drop rows past the retention window. Safe to call off the main thread. */
     public void prune() {
         try (var conn = plugin.getDatabaseManager().getConnection();

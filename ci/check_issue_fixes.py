@@ -1396,6 +1396,19 @@ check(
         'src/main/java/com/aureleconomy/database/schema/Schema.java'),
     'neither accessor had a caller, and the port field only existed for one of them',
 )
+check(
+    'dead code: the unused trade volume accessors are gone',
+    'volume24h' not in read('src/main/java/com/aureleconomy/market/TradeVolumeTracker.java')
+    and 'trades24h' not in read('src/main/java/com/aureleconomy/market/TradeVolumeTracker.java'),
+    'the dashboard reads the window it asks for, not a fixed 24 hours',
+)
+check(
+    'dead code: the unused auction accessors are gone',
+    'isCollected' not in read('src/main/java/com/aureleconomy/auction/AuctionItem.java')
+    and 'setCollected' not in read('src/main/java/com/aureleconomy/auction/AuctionItem.java')
+    and 'setStatus' not in read('src/main/java/com/aureleconomy/auction/Offer.java'),
+    'the collected flag lives in the database and the offer status in its own row',
+)
 
 print()
 print(f'{checks - len(failures)}/{checks} checks passed')

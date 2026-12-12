@@ -88,10 +88,6 @@ public class AuctionItem {
  return ended;
  }
 
- public boolean isCollected() {
- return collected;
- }
-
  public void setPrice(BigDecimal price) {
  this.price = price;
  }
@@ -102,10 +98,6 @@ public class AuctionItem {
 
  public void setEnded(boolean ended) {
  this.ended = ended;
- }
-
- public void setCollected(boolean collected) {
- this.collected = collected;
  }
 
  /**
