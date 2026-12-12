@@ -1574,6 +1574,47 @@ check(
         read('src/test/java/com/aureleconomy/gui/AuctionPaginationTest.java')),
 )
 
+# --------------------------------------------------------------------------
+# F6: dynamic prices had no safety net. A price that ran away could only be
+# recovered by stopping the server and editing the config by hand.
+# --------------------------------------------------------------------------
+market_src = strip_comments(read('src/main/java/com/aureleconomy/market/MarketManager.java'))
+eco_cmd_src = strip_comments(read('src/main/java/com/aureleconomy/commands/EconomyCommand.java'))
+check(
+    'F6 the market can be reset to the configured base prices',
+    'public int resetPrices(String key)' in market_src
+    and 'buyPrices.put(entryKey, base);' in market_src
+    and 'plugin.getConfig().set(basePath + ".buy", base.doubleValue());' in market_src,
+    'the base price is what the market shipped with, and it has to come back',
+)
+check(
+    'F6 the price table can be saved and put back',
+    'public boolean savePriceSnapshot()' in market_src
+    and 'public int restorePriceSnapshot()' in market_src
+    and 'PRICE_SNAPSHOT_FILE = "price-snapshot.yml"' in market_src,
+    'a snapshot that nothing can restore is not a snapshot',
+)
+check(
+    'F6 the commands are there and they are admin only',
+    'equalsIgnoreCase("pricereset")' in eco_cmd_src
+    and 'equalsIgnoreCase("pricesnapshot")' in eco_cmd_src
+    and 'equalsIgnoreCase("pricerestore")' in eco_cmd_src
+    and 'aureleconomy.admin' in eco_cmd_src,
+    'a price reset that anyone can run is a price reset nobody wants',
+)
+check(
+    'F6 the changed flag survives the thread that saves it',
+    'private volatile boolean configModified' in market_src,
+    'the save runs off the main thread and has to see the change',
+)
+check(
+    'F6 the price admin test exists',
+    'resetRestoresTheBasePrice' in strip_comments(
+        read('src/test/java/com/aureleconomy/market/PriceAdminTest.java'))
+    and 'snapshotRestoresThePrices' in strip_comments(
+        read('src/test/java/com/aureleconomy/market/PriceAdminTest.java')),
+)
+
 print()
 print(f'{checks - len(failures)}/{checks} checks passed')
 if failures:

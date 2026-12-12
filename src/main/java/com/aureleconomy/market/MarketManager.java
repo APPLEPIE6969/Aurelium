@@ -28,7 +28,13 @@ public class MarketManager {
  private boolean alertsEnabled;
  private BigDecimal alertMinBasePrice;
  private BigDecimal alertThresholdPercent;
- private boolean configModified = false;
+ /** The file the price snapshot is written to (F6). */
+ public static final String PRICE_SNAPSHOT_FILE = "price-snapshot.yml";
+ /**
+  * Set on the thread that changed the prices, read on the thread that saves
+  * them. Without volatile the save can miss the change (F6).
+  */
+ private volatile boolean configModified = false;
  private BigDecimal priceFloorPercent;
  private BigDecimal priceCeilingPercent;
  private boolean recoveryEnabled;
@@ -250,6 +256,104 @@ public class MarketManager {
  plugin.getConfig().set(basePath + ".buy", newPrice.doubleValue());
  configModified = true;
  }
+ }
+
+ /**
+ * Restores the configured base prices (F6).
+ *
+ * <p>A price that ran away because of a bug or an exploit session has no way
+ * back today: the recovery job pulls it toward the base a little every few
+ * minutes, and the value it had is lost. This puts the base price back, for
+ * one entry or for all of them.
+ *
+ * @param key the entry to reset, or "*" (or null) for every entry
+ * @return how many entries were reset
+ */
+ public int resetPrices(String key) {
+ boolean all = key == null || key.isBlank() || key.equals("*");
+ int reset = 0;
+ for (Map.Entry<String, MarketEntry> entry : entryCache.entrySet()) {
+  String entryKey = entry.getKey();
+  if (!all && !entryKey.equalsIgnoreCase(key)) {
+   continue;
+  }
+  MarketEntry item = entry.getValue();
+  BigDecimal base = item.price;
+  BigDecimal sell = item.customSellPrice != null ? item.customSellPrice
+  : base.multiply(defaultSellRatio);
+  buyPrices.put(entryKey, base);
+  sellPrices.put(entryKey, sell);
+  String basePath = "market-items." + entryKey.replace(" ", "_").toUpperCase();
+  plugin.getConfig().set(basePath + ".buy", base.doubleValue());
+  plugin.getConfig().set(basePath + ".sell", sell.doubleValue());
+  configModified = true;
+  // The item is no longer crashed, so the next crash has to alert again.
+  alertedItems.remove(entryKey);
+  reset++;
+ }
+ return reset;
+ }
+
+ /**
+ * Writes the current prices to the snapshot file (F6).
+ *
+ * <p>The snapshot is what makes the dynamic prices reversible: it is the table
+ * as it is now, and {@link #restorePriceSnapshot()} puts it back.
+ *
+ * @return true when the file was written
+ */
+ public boolean savePriceSnapshot() {
+ org.bukkit.configuration.file.YamlConfiguration snapshot =
+ new org.bukkit.configuration.file.YamlConfiguration();
+ String defaultCurrency = plugin.getEconomyManager().getDefaultCurrency();
+ for (String key : entryCache.keySet()) {
+  snapshot.set(key + ".buy", getBuyPrice(key).doubleValue());
+  snapshot.set(key + ".sell", sellPrices.getOrDefault(key, BigDecimal.ZERO).doubleValue());
+  snapshot.set(key + ".currency", itemCurrencies.getOrDefault(key, defaultCurrency));
+ }
+ java.io.File file = new java.io.File(plugin.getDataFolder(), PRICE_SNAPSHOT_FILE);
+ try {
+  snapshot.save(file);
+  return true;
+ } catch (java.io.IOException e) {
+  plugin.getComponentLogger().error("Could not write the price snapshot to " + file, e);
+  return false;
+ }
+ }
+
+ /**
+ * Reads the snapshot file back (F6).
+ *
+ * @return how many entries were restored, or -1 when there is no snapshot
+ */
+ public int restorePriceSnapshot() {
+ java.io.File file = new java.io.File(plugin.getDataFolder(), PRICE_SNAPSHOT_FILE);
+ if (!file.exists()) {
+  return -1;
+ }
+ org.bukkit.configuration.file.YamlConfiguration snapshot =
+ org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file);
+ String defaultCurrency = plugin.getEconomyManager().getDefaultCurrency();
+ int restored = 0;
+ for (String key : snapshot.getKeys(false)) {
+  org.bukkit.configuration.ConfigurationSection section = snapshot.getConfigurationSection(key);
+  if (section == null) {
+   continue;
+  }
+  BigDecimal buy = BigDecimal.valueOf(section.getDouble("buy"));
+  BigDecimal sell = BigDecimal.valueOf(section.getDouble("sell"));
+  String currency = section.getString("currency", defaultCurrency);
+  buyPrices.put(key, buy);
+  sellPrices.put(key, sell);
+  itemCurrencies.put(key, currency);
+  String basePath = "market-items." + key.replace(" ", "_").toUpperCase();
+  plugin.getConfig().set(basePath + ".buy", buy.doubleValue());
+  plugin.getConfig().set(basePath + ".sell", sell.doubleValue());
+  plugin.getConfig().set(basePath + ".currency", currency);
+  configModified = true;
+  restored++;
+ }
+ return restored;
  }
 
  public Map<String, MarketEntry> getEntryCache() {

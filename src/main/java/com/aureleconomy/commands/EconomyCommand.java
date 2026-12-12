@@ -249,6 +249,22 @@ public class EconomyCommand implements CommandExecutor, TabCompleter {
  return;
  }
 
+ // F6: the price safety net. A price that ran away has no way back on its
+ // own, so an admin can put the base price back or restore the table as it
+ // was.
+ if (args.length > 0 && args[0].equalsIgnoreCase("pricereset")) {
+ handlePriceReset(sender, args);
+ return;
+ }
+ if (args.length > 0 && args[0].equalsIgnoreCase("pricesnapshot")) {
+ handlePriceSnapshot(sender);
+ return;
+ }
+ if (args.length > 0 && args[0].equalsIgnoreCase("pricerestore")) {
+ handlePriceRestore(sender);
+ return;
+ }
+
  if (args.length < 3) {
  sender.sendMessage(Component.text("Usage: /eco <give|take|set> <player> <amount> [currency] | /eco history <player> [page]"));
  return;
@@ -327,6 +343,65 @@ public class EconomyCommand implements CommandExecutor, TabCompleter {
  sender.sendMessage(Component.text("An error occurred while executing /eco " + action + ".", NamedTextColor.RED)));
  }
  });
+ }
+
+ /**
+  * F6: puts the configured base price back for one entry or for all of them.
+  *
+  * <p>The message carries the price before and after for a single entry, so
+  * the admin can see what changed without opening the config.
+  */
+ private void handlePriceReset(CommandSender sender, String[] args) {
+ if (args.length < 2) {
+ sender.sendMessage(Component.text("Usage: /eco pricereset <key|*>"));
+ return;
+ }
+ String key = args[1];
+ BigDecimal before = plugin.getMarketManager().getBuyPrice(key);
+ int reset = plugin.getMarketManager().resetPrices(key);
+ if (reset == 0) {
+ sender.sendMessage(Component.text("No market entry matched " + key + ".", NamedTextColor.RED));
+ return;
+ }
+ savePrices();
+ if (reset == 1) {
+ BigDecimal after = plugin.getMarketManager().getBuyPrice(key);
+ sender.sendMessage(Component.text("Reset " + key + " from "
+ + plugin.getEconomyManager().getFormattedWithSymbol(before, plugin.getEconomyManager().getDefaultCurrency())
+ + " to "
+ + plugin.getEconomyManager().getFormattedWithSymbol(after, plugin.getEconomyManager().getDefaultCurrency())
+ + ".", NamedTextColor.GREEN));
+ } else {
+ sender.sendMessage(Component.text("Reset " + reset + " market prices to the configured base price.",
+ NamedTextColor.GREEN));
+ }
+ }
+
+ /** F6: writes the current price table to the snapshot file. */
+ private void handlePriceSnapshot(CommandSender sender) {
+ if (!plugin.getMarketManager().savePriceSnapshot()) {
+ sender.sendMessage(Component.text("Could not write the price snapshot.", NamedTextColor.RED));
+ return;
+ }
+ sender.sendMessage(Component.text("Price snapshot saved to "
+ + com.aureleconomy.market.MarketManager.PRICE_SNAPSHOT_FILE + ".", NamedTextColor.GREEN));
+ }
+
+ /** F6: puts the price table back the way the snapshot has it. */
+ private void handlePriceRestore(CommandSender sender) {
+ int restored = plugin.getMarketManager().restorePriceSnapshot();
+ if (restored < 0) {
+ sender.sendMessage(Component.text("There is no price snapshot to restore.", NamedTextColor.RED));
+ return;
+ }
+ savePrices();
+ sender.sendMessage(Component.text("Restored " + restored + " market prices from the snapshot.",
+ NamedTextColor.GREEN));
+ }
+
+ /** Saves the prices off the main thread: the config file is not small. */
+ private void savePrices() {
+ Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> plugin.getMarketManager().persistPrices());
  }
 
  /**
@@ -451,7 +526,7 @@ public class EconomyCommand implements CommandExecutor, TabCompleter {
 
  if (label.equalsIgnoreCase("eco")) {
  if (args.length == 1)
- return List.of("give", "take", "set", "history");
+ return List.of("give", "take", "set", "history", "pricereset", "pricesnapshot", "pricerestore");
  if (args.length == 2)
  return null;
  if (args.length == 3)
