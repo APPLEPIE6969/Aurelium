@@ -2,7 +2,6 @@ package com.aureleconomy.web;
 
 import com.aureleconomy.AurelEconomy;
 import com.aureleconomy.auction.AuctionItem;
-import com.aureleconomy.economy.MoneyFormat;
 import com.aureleconomy.webstore.PurchaseQueue;
 import com.aureleconomy.webstore.WebSnapshot;
 import com.aureleconomy.webstore.WebSnapshotCache;
@@ -14,7 +13,6 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.math.BigDecimal;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -762,10 +760,5 @@ public class DashboardApiHandler implements HttpHandler {
         try (OutputStream os = exchange.getResponseBody()) {
             os.write(bytes);
         }
-    }
-
-    /** Formats a money amount the way the dashboard displays it. */
-    static String formatAmount(BigDecimal amount) {
-        return MoneyFormat.plain(amount);
     }
 }

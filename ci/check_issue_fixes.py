@@ -1418,6 +1418,13 @@ check(
     and 'hasCustomItems' not in read('src/main/java/com/aureleconomy/webstore/WebSnapshotCache.java'),
     'no route ever served the custom items document, so it was built for nobody',
 )
+check(
+    'dead code: the last three unreachable members are gone',
+    'formatAmount' not in read('src/main/java/com/aureleconomy/web/DashboardApiHandler.java')
+    and 'escJs' not in read('src/main/resources/web/app.js')
+    and 'refreshAllViewers' not in read('src/main/java/com/aureleconomy/gui/CustomItemsGUI.java'),
+    'none of the three had a caller, and each one looked like something that did',
+)
 
 print()
 print(f'{checks - len(failures)}/{checks} checks passed')

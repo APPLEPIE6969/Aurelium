@@ -2433,22 +2433,6 @@ function esc(s) {
         .replace(/"/g, '&quot;');
 }
 
-/**
- * Escape a value for embedding inside a single-quoted JS string inside an HTML
- * attribute. Also escapes U+2028/U+2029, which are literal newlines to a JS
- * parser and would otherwise break the attribute.
- */
-function escJs(s) {
-    return String(s)
-        .replace(/\\/g, '\\\\')
-        .replace(/'/g, "\\'")
-        .replace(/</g, '\\u003c')
-        .replace(/>/g, '\\u003e')
-        .replace(/&/g, '\\u0026')
-        .replace(/[\u2028\u2029]/g, (ch) => (ch === '\u2028' ? '\\u2028' : '\\u2029'));
-
-}
-
 function toast(type, message) {
     const box = document.getElementById('toast-container');
     if (!box) {

@@ -366,12 +366,4 @@ if (selectedItem != null) {
  }
  });
  }
-
- public static void refreshAllViewers(org.bukkit.Server server) {
- for (Player player : server.getOnlinePlayers()) {
- if (player.getOpenInventory().getTopInventory().getHolder() instanceof CustomItemsGUI gui) {
- gui.setupItems();
- }
- }
- }
 }
