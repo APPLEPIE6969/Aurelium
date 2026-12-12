@@ -10,8 +10,11 @@ java {
 }
 
 repositories {
-    mavenCentral()
+    // The PaperMC repository first: the paper-api artifact only lives there,
+    // and asking Maven Central for it first means a hiccup on Central's CDN
+    // fails the build instead of moving on to the repository that has it.
     maven("https://repo.papermc.io/repository/maven-public/")
+    mavenCentral()
 }
 
 dependencies {

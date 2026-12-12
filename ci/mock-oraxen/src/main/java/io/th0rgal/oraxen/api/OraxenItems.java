@@ -3,6 +3,8 @@ package io.th0rgal.oraxen.api;
 import mock.MockOraxen;
 import mock.MockOraxenItem;
 
+import org.bukkit.inventory.ItemStack;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Map;
