@@ -44,11 +44,19 @@ public interface PurchaseQueue {
         private final int orderId;
         private final int amount;
         private final long createdAt;
+        private final UUID idempotencyKey;
         private volatile String status;
         private volatile String resultJson;
 
         Purchase(String id, Type type, UUID player, String itemKey, int auctionId,
                  int orderId, int amount, long createdAt, String status, String resultJson) {
+            this(id, type, player, itemKey, auctionId, orderId, amount, createdAt, status,
+                    resultJson, null);
+        }
+
+        Purchase(String id, Type type, UUID player, String itemKey, int auctionId,
+                 int orderId, int amount, long createdAt, String status, String resultJson,
+                 UUID idempotencyKey) {
             this.id = id;
             this.type = type;
             this.player = player;
@@ -59,6 +67,17 @@ public interface PurchaseQueue {
             this.createdAt = createdAt;
             this.status = status;
             this.resultJson = resultJson;
+            this.idempotencyKey = idempotencyKey;
+        }
+
+        /**
+         * The key the browser sent, or null when it sent none (F7).
+         *
+         * <p>A retry of the same click carries the same key, and the queue hands
+         * back the purchase that already used it instead of making a second one.
+         */
+        public UUID idempotencyKey() {
+            return idempotencyKey;
         }
 
         public String id() {
@@ -120,6 +139,16 @@ public interface PurchaseQueue {
 
     /** Queue an action and return the id the browser polls with. */
     String enqueue(Type type, UUID player, String itemKey, int auctionId, int orderId, int amount);
+
+    /**
+     * Queue an action with an idempotency key (F7).
+     *
+     * <p>When this player already used the key, the purchase that used it is
+     * returned instead of a new one. A browser that retries the same click, or
+     * posts it twice, therefore cannot be charged twice.
+     */
+    String enqueue(Type type, UUID player, String itemKey, int auctionId, int orderId, int amount,
+                   UUID idempotencyKey);
 
     /**
      * Atomically claim every pending action for one player, moving them to

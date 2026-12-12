@@ -55,6 +55,15 @@ public class WebPurchaseExecutor {
     private final AurelEconomy plugin;
     private final PurchaseQueue queue;
     private final Map<String, PendingFill> pendingFills = new HashMap<>();
+    /**
+     * The result each idempotency key already produced (F7).
+     *
+     * <p>The queue hands a repeated key back to the purchase that used it, so
+     * this is the second line of defence: if two purchases with the same key ever
+     * exist, the second one is settled with the first one's answer instead of
+     * charging the player again.
+     */
+    private final Map<UUID, String> executedKeys = new HashMap<>();
     private final long fillAttemptTtlMs;
     private BukkitTask task;
 
@@ -132,6 +141,13 @@ public class WebPurchaseExecutor {
     }
 
     private void execute(Player player, PurchaseQueue.Purchase purchase) {
+        UUID key = purchase.idempotencyKey();
+        if (key != null && executedKeys.containsKey(key)) {
+            // Already done under this key: answer the same way and do not touch
+            // the money again.
+            queue.complete(purchase.id(), true, executedKeys.get(key));
+            return;
+        }
         if (!player.isOnline()) {
             // Claimed and then the player left before this pass ran. Nothing has
             // been charged yet, so cancelling is enough.
@@ -162,6 +178,9 @@ public class WebPurchaseExecutor {
             return;
         }
         queue.complete(purchase.id(), ok, result.toString());
+        if (ok && key != null) {
+            executedKeys.put(key, result.toString());
+        }
     }
 
     // ── server market ─────────────────────────────────────────────────

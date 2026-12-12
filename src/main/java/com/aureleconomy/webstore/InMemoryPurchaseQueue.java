@@ -24,6 +24,8 @@ public class InMemoryPurchaseQueue implements PurchaseQueue {
 
     private final AtomicLong ids = new AtomicLong();
     private final Map<String, Purchase> purchases = new ConcurrentHashMap<>();
+    /** The purchase each idempotency key already used, per player (F7). */
+    private final Map<String, String> byIdempotencyKey = new ConcurrentHashMap<>();
     private final long ttlMs;
 
     public InMemoryPurchaseQueue() {
@@ -36,9 +38,34 @@ public class InMemoryPurchaseQueue implements PurchaseQueue {
 
     @Override
     public String enqueue(Type type, UUID player, String itemKey, int auctionId, int orderId, int amount) {
+        return enqueue(type, player, itemKey, auctionId, orderId, amount, null);
+    }
+
+    @Override
+    public String enqueue(Type type, UUID player, String itemKey, int auctionId, int orderId, int amount,
+            UUID idempotencyKey) {
+        if (idempotencyKey == null) {
+            return create(type, player, itemKey, auctionId, orderId, amount, null);
+        }
+        String mapKey = player + ":" + idempotencyKey;
+        // One step for the lookup and the put, so two threads cannot both
+        // create a purchase for the same key.
+        synchronized (byIdempotencyKey) {
+            String existing = byIdempotencyKey.get(mapKey);
+            if (existing != null) {
+                return existing;
+            }
+            String id = create(type, player, itemKey, auctionId, orderId, amount, idempotencyKey);
+            byIdempotencyKey.put(mapKey, id);
+            return id;
+        }
+    }
+
+    private String create(Type type, UUID player, String itemKey, int auctionId, int orderId, int amount,
+            UUID idempotencyKey) {
         String id = "q-" + ids.incrementAndGet() + "-" + Long.toHexString(System.nanoTime());
         purchases.put(id, new Purchase(id, type, player, itemKey, auctionId, orderId, amount,
-                System.currentTimeMillis(), PENDING, null));
+                System.currentTimeMillis(), PENDING, null, idempotencyKey));
         return id;
     }
 
@@ -105,10 +132,13 @@ public class InMemoryPurchaseQueue implements PurchaseQueue {
             return !PENDING.equals(p.status()) && !PROCESSING.equals(p.status())
                     && p.createdAt() < cutoff;
         });
+        // A key that points at a purchase that is gone can be used again.
+        byIdempotencyKey.entrySet().removeIf(e -> !purchases.containsKey(e.getValue()));
     }
 
     @Override
     public void close() {
         purchases.clear();
+        byIdempotencyKey.clear();
     }
 }

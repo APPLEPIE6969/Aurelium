@@ -1675,10 +1675,29 @@ let modalItem = null;
 let modalAuction = null;
 let modalOrder = null;
 
+// The key a purchase carries, so a retry of the same click is the same
+// purchase and not a second charge (F7). It is made when the window opens and
+// kept until the purchase went through.
+let modalIdempotencyKey = null;
+
+function newIdempotencyKey() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        return window.crypto.randomUUID();
+    }
+    // Older browsers: a key that is unique enough for the server to tell two
+    // clicks apart.
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        const r = (Math.random() * 16) | 0;
+        const v = c === 'x' ? r : (r & 0x3) | 0x8;
+        return v.toString(16);
+    });
+}
+
 function openBuyModal(item) {
     // Market rows expose `price`; stock rows expose `buyPrice`. Normalise so
     // the same modal works from either page.
     modalItem = { ...item, price: Number(item.price ?? item.buyPrice ?? 0) };
+    modalIdempotencyKey = newIdempotencyKey();
     setItemIcon(document.getElementById('buy-item-icon'), item.material);
     const name = document.getElementById('buy-item-name');
     if (name) {
@@ -1710,7 +1729,11 @@ async function confirmBuy() {
     const qty = document.getElementById('amount-input');
     const amount = Math.max(1, Number(qty?.value || 1));
     try {
-        const res = await post('/buy', { item: modalItem.key, amount });
+        const res = await post('/buy', {
+            item: modalItem.key,
+            amount,
+            idempotencyKey: modalIdempotencyKey,
+        });
         closeModal('buy-modal');
         toast('success', `Queued ${amount}x ${modalItem.name}`);
         if (res.purchaseId) {

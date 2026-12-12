@@ -75,7 +75,43 @@ public class SqlitePurchaseQueue implements PurchaseQueue {
                         + "amount INTEGER NOT NULL, "
                         + "status TEXT NOT NULL, "
                         + "result TEXT, "
-                        + "created_at INTEGER NOT NULL)");
+                        + "created_at INTEGER NOT NULL, "
+                        + "idempotency_key TEXT)");
+            }
+
+            // A queue file from before F7 has no key column, and the insert
+            // below names it, so the column is added to the table that is
+            // already there.
+            // The columns are read first and the ALTER is a statement of its
+            // own: SQLite refuses to change a table while a statement on it is
+            // still open.
+            boolean hasKey;
+            try (Connection setup = DriverManager.getConnection(url);
+                    Statement st = setup.createStatement();
+                    ResultSet columns = st.executeQuery("PRAGMA table_info(" + TABLE + ")")) {
+                hasKey = false;
+                while (columns.next()) {
+                    if ("idempotency_key".equals(columns.getString("name"))) {
+                        hasKey = true;
+                    }
+                }
+            }
+            if (!hasKey) {
+                try (Connection setup = DriverManager.getConnection(url);
+                        Statement st = setup.createStatement()) {
+                    st.execute("ALTER TABLE " + TABLE + " ADD COLUMN idempotency_key TEXT");
+                }
+            }
+            // Two enqueues with the same key cannot both land. The index is what
+            // makes that true under a race, and the lookup below is what makes
+            // it true in the ordinary case.
+            try (Connection setup = DriverManager.getConnection(url);
+                    Statement st = setup.createStatement()) {
+                st.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_web_purchases_idempotency ON "
+                        + TABLE + " (player_uuid, idempotency_key)");
+            } catch (SQLException e) {
+                plugin.getComponentLogger().warn("Web queue idempotency index not created: "
+                        + e.getMessage());
             }
 
             HikariConfig config = new HikariConfig();
@@ -108,11 +144,27 @@ public class SqlitePurchaseQueue implements PurchaseQueue {
 
     @Override
     public String enqueue(Type type, UUID player, String itemKey, int auctionId, int orderId, int amount) {
+        return enqueue(type, player, itemKey, auctionId, orderId, amount, null);
+    }
+
+    /**
+     * F7: a key that was used before by this player points at the purchase that
+     * used it, so a retried click cannot become a second charge.
+     */
+    @Override
+    public String enqueue(Type type, UUID player, String itemKey, int auctionId, int orderId, int amount,
+            UUID idempotencyKey) {
+        if (idempotencyKey != null) {
+            String existing = findByIdempotencyKey(player, idempotencyKey);
+            if (existing != null) {
+                return existing;
+            }
+        }
         String id = "q-" + IDS.incrementAndGet() + "-" + Long.toHexString(System.nanoTime());
         try (Connection conn = conn();
                 PreparedStatement ps = conn.prepareStatement(
                         "INSERT INTO " + TABLE + " (id, type, player_uuid, item_key, auction_id, order_id,"
-                                + " amount, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)")) {
+                                + " amount, status, created_at, idempotency_key) VALUES (?,?,?,?,?,?,?,?,?,?)")) {
             ps.setString(1, id);
             ps.setString(2, type.name());
             ps.setString(3, player.toString());
@@ -122,10 +174,36 @@ public class SqlitePurchaseQueue implements PurchaseQueue {
             ps.setInt(7, amount);
             ps.setString(8, PENDING);
             ps.setLong(9, System.currentTimeMillis());
+            ps.setString(10, idempotencyKey == null ? null : idempotencyKey.toString());
             ps.executeUpdate();
             return id;
         } catch (SQLException e) {
+            // The unique index refused the row: another thread enqueued the same
+            // key between the lookup and the insert. That purchase is the one
+            // this call means.
+            if (idempotencyKey != null) {
+                String existing = findByIdempotencyKey(player, idempotencyKey);
+                if (existing != null) {
+                    return existing;
+                }
+            }
             plugin.getComponentLogger().warn("Web queue enqueue failed: " + e.getMessage());
+            return null;
+        }
+    }
+
+    /** The purchase this player already used the key for, or null (F7). */
+    private String findByIdempotencyKey(UUID player, UUID idempotencyKey) {
+        try (Connection conn = conn();
+                PreparedStatement ps = conn.prepareStatement(
+                        "SELECT id FROM " + TABLE + " WHERE player_uuid = ? AND idempotency_key = ?")) {
+            ps.setString(1, player.toString());
+            ps.setString(2, idempotencyKey.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getString(1) : null;
+            }
+        } catch (SQLException e) {
+            plugin.getComponentLogger().warn("Web queue idempotency lookup failed: " + e.getMessage());
             return null;
         }
     }
@@ -139,7 +217,7 @@ public class SqlitePurchaseQueue implements PurchaseQueue {
         String sql = "UPDATE " + TABLE + " SET status = ? "
                 + "WHERE player_uuid = ? AND status = ? "
                 + "RETURNING id, type, player_uuid, item_key, auction_id, order_id, amount, status,"
-                + " result, created_at";
+                + " result, created_at, idempotency_key";
         try (Connection conn = conn();
                 PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, PROCESSING);
@@ -161,12 +239,13 @@ public class SqlitePurchaseQueue implements PurchaseQueue {
         try (Connection conn = conn();
                 PreparedStatement ps = conn.prepareStatement(
                         "SELECT id, type, player_uuid, item_key, auction_id, order_id, amount, status,"
-                                + " result, created_at FROM " + TABLE + " WHERE id = ?")) {
+                                + " result, created_at, idempotency_key FROM " + TABLE + " WHERE id = ?")) {
             ps.setString(1, purchaseId);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? map(rs) : null;
             }
         } catch (SQLException e) {
+            plugin.getComponentLogger().warn("Web queue find failed: " + e.getMessage());
             return null;
         }
     }
@@ -182,7 +261,9 @@ public class SqlitePurchaseQueue implements PurchaseQueue {
                 rs.getInt("amount"),
                 rs.getLong("created_at"),
                 rs.getString("status"),
-                rs.getString("result"));
+                rs.getString("result"),
+                rs.getString("idempotency_key") == null ? null
+                        : UUID.fromString(rs.getString("idempotency_key")));
     }
 
     /**

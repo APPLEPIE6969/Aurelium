@@ -1615,6 +1615,51 @@ check(
         read('src/test/java/com/aureleconomy/market/PriceAdminTest.java')),
 )
 
+# --------------------------------------------------------------------------
+# F7: money operations run from HTTP threads, async tasks and the main
+# thread. A retry after a timeout could apply the same purchase twice.
+# --------------------------------------------------------------------------
+queue_src = strip_comments(read('src/main/java/com/aureleconomy/webstore/PurchaseQueue.java'))
+memory_queue_src = strip_comments(read('src/main/java/com/aureleconomy/webstore/InMemoryPurchaseQueue.java'))
+sqlite_queue_src = strip_comments(read('src/main/java/com/aureleconomy/webstore/SqlitePurchaseQueue.java'))
+executor_src = strip_comments(read('src/main/java/com/aureleconomy/web/WebPurchaseExecutor.java'))
+api_src = strip_comments(read('src/main/java/com/aureleconomy/web/DashboardApiHandler.java'))
+check(
+    'F7 the queue takes an idempotency key and stores it with the purchase',
+    'UUID idempotencyKey)' in queue_src
+    and 'public UUID idempotencyKey()' in queue_src,
+    'the key has to travel with the purchase for the executor to see it',
+)
+check(
+    'F7 both queues hand back the purchase a key already used',
+    'byIdempotencyKey.get(mapKey)' in memory_queue_src
+    and 'byIdempotencyKey.put(mapKey, id);' in memory_queue_src
+    and ('String existing = findByIdempotencyKey(player, idempotencyKey);\n'
+         '            if (existing != null) {\n'
+         '                return existing;') in sqlite_queue_src
+    and 'CREATE UNIQUE INDEX IF NOT EXISTS idx_web_purchases_idempotency' in sqlite_queue_src,
+    'a retry of the same click must not become a second charge',
+)
+check(
+    'F7 the executor skips a key it already executed',
+    'executedKeys.containsKey(key)' in executor_src
+    and 'executedKeys.put(key, result.toString());' in executor_src,
+    'the queue stops the second purchase; the executor stops the second charge',
+)
+check(
+    'F7 the API reads the key the browser sent',
+    'optString(body, "idempotencyKey")' in api_src
+    and 'idempotencyKey);' in api_src,
+    'a key the server ignores is no key',
+)
+check(
+    'F7 the idempotency tests exist',
+    'theInMemoryQueueDeduplicates' in strip_comments(
+        read('src/test/java/com/aureleconomy/webstore/PurchaseIdempotencyTest.java'))
+    and 'theSameKeyGivesTheSamePurchase' in strip_comments(
+        read('src/test/java/com/aureleconomy/webstore/SqlitePurchaseIdempotencyTest.java')),
+)
+
 print()
 print(f'{checks - len(failures)}/{checks} checks passed')
 if failures:

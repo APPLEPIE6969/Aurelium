@@ -670,7 +670,23 @@ public class DashboardApiHandler implements HttpHandler {
             }
         }
 
-        String purchaseId = queue.enqueue(type, player, itemKey, auctionId, orderId, amount);
+        // F7: the browser may send a key with the click. A retry of the same
+        // click carries the same key, and the queue hands back the purchase that
+        // already used it instead of making a second one.
+        UUID idempotencyKey = null;
+        String rawKey = optString(body, "idempotencyKey");
+        if (rawKey != null && !rawKey.isBlank()) {
+            try {
+                idempotencyKey = UUID.fromString(rawKey.trim());
+            } catch (IllegalArgumentException e) {
+                // A key that is not a UUID is no key. The purchase still runs, it
+                // just cannot be told apart from a second one.
+                idempotencyKey = null;
+            }
+        }
+
+        String purchaseId = queue.enqueue(type, player, itemKey, auctionId, orderId, amount,
+                idempotencyKey);
         JsonObject out = new JsonObject();
         out.addProperty("success", true);
         out.addProperty("purchaseId", purchaseId);

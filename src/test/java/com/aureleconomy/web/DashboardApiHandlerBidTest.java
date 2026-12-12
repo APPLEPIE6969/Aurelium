@@ -72,7 +72,7 @@ class DashboardApiHandlerBidTest {
         auctions = mock(AuctionManager.class);
         queue = mock(PurchaseQueue.class);
         when(plugin.getAuctionManager()).thenReturn(auctions);
-        when(queue.enqueue(any(), any(), any(), anyInt(), anyInt(), anyInt())).thenReturn("p1");
+        when(queue.enqueue(any(), any(), any(), anyInt(), anyInt(), anyInt(), any())).thenReturn("p1");
 
         handler = new DashboardApiHandler(plugin, mock(WebSessionManager.class),
                 mock(com.aureleconomy.webstore.WebSnapshotCache.class), queue, "test");
@@ -89,7 +89,7 @@ class DashboardApiHandlerBidTest {
         Response response = bid("{\"auctionId\":" + AUCTION_ID + ",\"amount\":100.50}");
 
         assertEquals(400, response.status, "the legacy amount-as-quantity request was accepted");
-        verify(queue, never()).enqueue(any(), any(), any(), anyInt(), anyInt(), anyInt());
+        verify(queue, never()).enqueue(any(), any(), any(), anyInt(), anyInt(), anyInt(), any());
     }
 
     @Test
@@ -123,7 +123,7 @@ class DashboardApiHandlerBidTest {
         Response response = bid("{\"auctionId\":" + AUCTION_ID + ",\"quantity\":1.5}");
 
         assertEquals(400, response.status);
-        verify(queue, never()).enqueue(any(), any(), any(), anyInt(), anyInt(), anyInt());
+        verify(queue, never()).enqueue(any(), any(), any(), anyInt(), anyInt(), anyInt(), any());
     }
 
     @Test
@@ -145,7 +145,7 @@ class DashboardApiHandlerBidTest {
         Response response = bid("{\"auctionId\":" + AUCTION_ID + ",\"quantity\":1}");
 
         assertEquals(400, response.status);
-        verify(queue, never()).enqueue(any(), any(), any(), anyInt(), anyInt(), anyInt());
+        verify(queue, never()).enqueue(any(), any(), any(), anyInt(), anyInt(), anyInt(), any());
     }
 
     // --- plumbing -----------------------------------------------------------
@@ -186,7 +186,7 @@ class DashboardApiHandlerBidTest {
 
     private int queuedAmount() throws Exception {
         ArgumentCaptor<Integer> amount = ArgumentCaptor.forClass(Integer.class);
-        verify(queue).enqueue(any(), any(), any(), anyInt(), anyInt(), amount.capture());
+        verify(queue).enqueue(any(), any(), any(), anyInt(), anyInt(), amount.capture(), any());
         return amount.getValue();
     }
 
