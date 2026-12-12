@@ -1306,6 +1306,43 @@ check(
         read('src/test/java/com/aureleconomy/auction/PurchaseUnitsMessageTest.java')),
 )
 
+# --------------------------------------------------------------------------
+# L8: web.local.cors-allowed-origins shipped in the config and was read
+# nowhere, so an allowed origin was still refused by the browser.
+# --------------------------------------------------------------------------
+check(
+    'L8 the API reads the CORS allowlist',
+    'getStringList("web.local.cors-allowed-origins")' in api_src
+    and 'Access-Control-Allow-Origin' in api_src,
+    'a key that is read nowhere is a key that does nothing',
+)
+check(
+    'L8 only an origin on the list is answered',
+    'allowed.contains("*") || allowed.contains(origin)' in api_src,
+    'answering every origin would hand the API to any page on the internet',
+)
+check(
+    'L8 the CORS header is set before the preflight answers',
+    0 <= api_src.find('applyCors(exchange);')
+    < api_src.find('"OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())'),
+    'a header set after the preflight has already been sent does nothing',
+)
+check(
+    'L8 the shipped config documents the allowlist',
+    'cors-allowed-origins: []' in shipped_config
+    and 'Browser origins allowed to call the dashboard API cross-origin' in shipped_config,
+    'a key nobody can interpret is a trap',
+)
+check(
+    'L8 the CORS test and the config round trip exist',
+    'allowedOriginIsAnswered' in strip_comments(
+        read('src/test/java/com/aureleconomy/web/DashboardCorsTest.java'))
+    and 'unknownOriginIsRefused' in strip_comments(
+        read('src/test/java/com/aureleconomy/web/DashboardCorsTest.java'))
+    and 'web.local.cors-allowed-origins' in strip_comments(
+        read('src/test/java/com/aureleconomy/config/ConfigMigrationTest.java')),
+)
+
 print()
 print(f'{checks - len(failures)}/{checks} checks passed')
 if failures:

@@ -12,6 +12,7 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -134,6 +135,7 @@ class ConfigMigrationTest {
         old.set("economy.starting-balance", 12345.67);
         old.set("web.cloud.server-id", "my-server-id");
         old.set("web.cloud.api-key", "secret-key-value");
+        old.set("web.local.cors-allowed-origins", List.of("https://dash.example"));
         old.set("last-version", "1.5.4");
         old.set("my-own-custom-setting", "do not lose me");
 
@@ -163,6 +165,9 @@ class ConfigMigrationTest {
                 "nested cloud value was lost");
         assertEquals("secret-key-value", result.getString("web.cloud.api-key"),
                 "api key was lost");
+        assertEquals(List.of("https://dash.example"),
+                result.getStringList("web.local.cors-allowed-origins"),
+                "the CORS allowlist was lost, so the owner's dashboard would stop working");
     }
 
     @Test
@@ -215,6 +220,7 @@ class ConfigMigrationTest {
                 "database.mysql.ssl-mode",
                 "web.mode",
                 "web.local.host",
+                "web.local.cors-allowed-origins",
                 "web-queue.type",
                 "web-queue.ttl-minutes",
                 "economy.max-transaction-price",

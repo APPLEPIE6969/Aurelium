@@ -50,6 +50,11 @@ import java.util.UUID;
  *
  * <p>Mutating routes only <em>queue</em> work; the plugin drains the queue on the
  * main thread, which keeps Bukkit API calls off the HTTP worker threads.
+ *
+ * <p>Cross-origin requests are off unless the owner lists an origin in
+ * {@code web.local.cors-allowed-origins}. The key used to sit in the config and
+ * was read nowhere, so a site that was told it could call the API was refused
+ * by the browser (L8).
  */
 public class DashboardApiHandler implements HttpHandler {
 
@@ -93,6 +98,8 @@ public class DashboardApiHandler implements HttpHandler {
         // one ever does: no referrer leaves this origin, on every response,
         // including the errors raised before authentication (M13).
         exchange.getResponseHeaders().set("Referrer-Policy", "no-referrer");
+
+        applyCors(exchange);
 
         if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {
             exchange.getResponseHeaders().set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
@@ -163,6 +170,35 @@ public class DashboardApiHandler implements HttpHandler {
      */
     private UUID authenticate(HttpExchange exchange) {
         return sessions.validate(presentedToken(exchange));
+    }
+
+    /**
+     * Answers a cross-origin request when the owner allowed that origin (L8).
+     *
+     * <p>{@code web.local.cors-allowed-origins} is a list of origins such as
+     * {@code https://dash.example}. An empty list, the default, means no
+     * cross-origin request is allowed and no header is sent, which is what the
+     * plugin did before the key was read anywhere.
+     *
+     * <p>The origin is echoed back rather than answered with {@code *}, because
+     * the list is an allowlist and the response has to say which of the allowed
+     * origins it is answering. {@code *} in the list means any origin is
+     * allowed, and the request's own origin is echoed in that case too.
+     */
+    private void applyCors(HttpExchange exchange) {
+        String origin = exchange.getRequestHeaders().getFirst("Origin");
+        if (origin == null || origin.isBlank()) {
+            return;
+        }
+        List<String> allowed = plugin.getConfig().getStringList("web.local.cors-allowed-origins");
+        boolean permitted = allowed.contains("*") || allowed.contains(origin);
+        if (!permitted) {
+            return;
+        }
+        exchange.getResponseHeaders().set("Access-Control-Allow-Origin", origin);
+        // The answer depends on the origin, so a cache must not reuse it for
+        // another one.
+        exchange.getResponseHeaders().set("Vary", "Origin");
     }
 
     private void route(HttpExchange exchange, String action, Map<String, String> params, UUID player)

@@ -180,6 +180,10 @@ web:
       provider: "mc-heads"
       # 16, 32 or 64; rendered at 28px so 64 stays crisp on hidpi screens.
       size: 64
+    # Browser origins allowed to call the dashboard API cross-origin. Empty
+    # (the default) means same-origin only, which is what the shipped
+    # dashboard uses. Each entry is a full origin, for example
+    # "https://dash.example". A single "*" allows any origin.
     cors-allowed-origins: []
 
   # Only used when mode is "cloud"
