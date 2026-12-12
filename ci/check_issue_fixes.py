@@ -1494,7 +1494,7 @@ check(
     os.path.exists(os.path.join(ROOT, '.github/workflows/bedrock-mobile-e2e.yml'))
     and os.path.exists(os.path.join(ROOT, 'ci/bedrock-bot.js'))
     and 'deviceOS: DEVICE_OS' in read('ci/bedrock-bot.js')
-    and 'Auto-enabled bulk-buy for PhoneBot (GOOGLE)' in read(
+    and 'Auto-enabled bulk-buy for .PhoneBot (GOOGLE)' in read(
         '.github/workflows/bedrock-mobile-e2e.yml'),
     'the detection is only believable with a real Bedrock client on it',
 )

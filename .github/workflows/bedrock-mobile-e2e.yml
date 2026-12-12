@@ -15,17 +15,19 @@ permissions:
   contents: read
 
 env:
-  # The same Paper build the other in-game jobs use.
-  PAPER_26_BUILD: "74"
-  PAPER_26_JAR_SHA: "1d70b1dab9cf4a6de615209a536f3a45a2186240253c428213ce2188ab95e5f7"
+  # Paper 26.2 build 106. The Geyser below speaks the Java protocol of that
+  # build, and the two have to match: a newer server sends a packet Geyser does
+  # not know and the player is dropped with "Invalid packet id".
+  PAPER_262_BUILD: "106"
+  PAPER_262_JAR_SHA: "5b017d26b63486340db425cb49c961b1ae8ca5b73202fb3d11aca63516394604"
   # Geyser and Floodgate are pinned by version, build and checksum. The pair is
-  # from the same week (2026-09-15 and 2026-09-17), because the two talk to
+  # from the same week (2026-08-16 and 2026-08-20), because the two talk to
   # each other over a local socket and a mismatch there stops Bedrock players
   # from joining at all.
-  GEYSER_URL: "https://download.geysermc.org/v2/projects/geyser/versions/2.11.3/builds/1237/downloads/spigot"
-  GEYSER_SHA256: "3df09e5d2c23dea738535b0a8d63f80b922c757109b480ccb7113d7be0a627d8"
-  FLOODGATE_URL: "https://download.geysermc.org/v2/projects/floodgate/versions/2.2.5/builds/141/downloads/spigot"
-  FLOODGATE_SHA256: "21570aff9ce17d6983928e8552777760e1ede5050026b04c686b0ae112e6fd7e"
+  GEYSER_URL: "https://download.geysermc.org/v2/projects/geyser/versions/2.11.1/builds/1226/downloads/spigot"
+  GEYSER_SHA256: "98194d55eda97119acd86896ea9544aa4301e26a4be1e69f2fd20d96a7fa17a0"
+  FLOODGATE_URL: "https://download.geysermc.org/v2/projects/floodgate/versions/2.2.5/builds/133/downloads/spigot"
+  FLOODGATE_SHA256: "46b4eb2d56bdcf1bc8fa1b3e3b538e3d0d19ccc0ca6fea656993f4c2ed4725c6"
 
 jobs:
   bedrock-mobile:
@@ -41,10 +43,10 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
       - name: Build the plugin
-        run: ./gradlew :v26_1_2:shadowJar
-      - name: Download Paper 26.1.2
+        run: ./gradlew :v26_2:shadowJar
+      - name: Download Paper 26.2
         run: |
-          PAPER_URL="https://fill-data.papermc.io/v1/objects/${{ env.PAPER_26_JAR_SHA }}/paper-26.1.2-${{ env.PAPER_26_BUILD }}.jar"
+          PAPER_URL="https://fill-data.papermc.io/v1/objects/${{ env.PAPER_262_JAR_SHA }}/paper-26.2-${{ env.PAPER_262_BUILD }}.jar"
           curl -sL "$PAPER_URL" -o paper.jar
           if [ ! -s paper.jar ]; then echo "FAIL: paper.jar empty"; exit 1; fi
       - name: Download Geyser and Floodgate
@@ -53,13 +55,12 @@ jobs:
           mkdir -p plugins
           curl -sL "${{ env.GEYSER_URL }}" -o plugins/Geyser-Spigot.jar
           curl -sL "${{ env.FLOODGATE_URL }}" -o plugins/Floodgate-Spigot.jar
-          echo "${{ env.GEYSER_SHA256}}  plugins/Geyser-Spigot.jar" | sha256sum -c -
+          echo "${{ env.GEYSER_SHA256 }}  plugins/Geyser-Spigot.jar" | sha256sum -c -
           echo "${{ env.FLOODGATE_SHA256 }}  plugins/Floodgate-Spigot.jar" | sha256sum -c -
           ls -la plugins/
       - name: Install the plugin
         run: |
-          mkdir -p plugins
-          find versions/26.1.2/build/libs -name "*.jar" -type f -exec mv {} plugins/ \;
+          find versions/26.2/build/libs -name "*.jar" -type f -exec mv {} plugins/ \;
           # The dashboard is off: this job is about the Bedrock bridge, and a
           # cloud registration would take the server out to the internet.
           JAR=$(find plugins -maxdepth 1 -name 'Aurelium*.jar' | head -1)
@@ -71,12 +72,19 @@ jobs:
           p = 'plugins/Aurelium/config.yml'
           s = io.open(p, encoding='utf-8').read()
           s = s.replace('web:\n  enabled: true', 'web:\n  enabled: false')
-          s = s.replace('bulk-buy:\n  auto-detect-mobile: true',
-                        'bulk-buy:\n  auto-detect-mobile: true')
           io.open(p, 'w', encoding='utf-8').write(s)
-          print('web.enabled is now', 'false' in s.split('web:')[1][:40])
+          print('the dashboard is off')
           PY
-          grep -A3 '^web:' plugins/Aurelium/config.yml | head -5
+          # Geyser authenticates Bedrock players through Floodgate, and the
+          # emulated client is not checked for a well-formed login.
+          mkdir -p plugins/Geyser-Spigot
+          cat > plugins/Geyser-Spigot/config.yml << 'YAML'
+          java:
+            auth-type: floodgate
+          advanced:
+            bedrock:
+              validate-bedrock-login: false
+          YAML
       - name: Start the server
         run: |
           echo "eula=true" > eula.txt
@@ -100,11 +108,15 @@ jobs:
           if ! grep -q "Done (" logs/latest.log 2>/dev/null; then
             echo "FAIL: server did not start"; tail -60 logs/latest.log; kill $SERVER_PID 2>/dev/null || true; exit 1
           fi
-          # The bridges have to be up before the bot joins.
-          for i in $(seq 1 30); do
-            if grep -qi "floodgate\|geyser" logs/latest.log 2>/dev/null; then break; fi
+          # The Bedrock listener comes up after the server says it is done, and
+          # the bot cannot connect before it does.
+          for i in $(seq 1 60); do
+            if grep -q "Started Geyser on UDP port" logs/latest.log 2>/dev/null; then echo "Geyser is listening!"; break; fi
             sleep 2
           done
+          if ! grep -q "Started Geyser on UDP port" logs/latest.log 2>/dev/null; then
+            echo "FAIL: Geyser did not start"; tail -60 logs/latest.log; exit 1
+          fi
           grep -i "geyser\|floodgate" logs/latest.log | head -20 || true
       - name: Install the bot dependencies
         run: |
@@ -134,7 +146,7 @@ jobs:
       - name: Assert the phone was detected
         run: |
           # The plugin logs this once, when it first sees the player as a phone.
-          if ! grep -q "Auto-enabled bulk-buy for PhoneBot (GOOGLE)" logs/latest.log; then
+          if ! grep -q "Auto-enabled bulk-buy for .PhoneBot (GOOGLE)" logs/latest.log; then
             echo "FAIL: the plugin did not detect the phone"
             grep -i "bulk-buy\|floodgate\|geyser" logs/latest.log | head -30 || true
             exit 1
