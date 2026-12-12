@@ -42,7 +42,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class DatabaseMigrationTest {
 
-    private static final int LATEST = 8;
+    private static final int LATEST = 9;
 
     @TempDir
     Path tempDir;
@@ -194,6 +194,11 @@ class DatabaseMigrationTest {
                 stmt.execute(new com.aureleconomy.database.schema.ProcessedPurchaseSchema(
                         new SQLiteTypes()).create());
             }
+            if (schemaVersion >= 9) {
+                stmt.execute(new com.aureleconomy.database.schema.AuctionPurchaseSchema(
+                        new SQLiteTypes()).create());
+                stmt.execute("CREATE INDEX idx_auction_purchases_status ON auction_purchases (status)");
+            }
 
             stmt.execute("CREATE TABLE database_info (version INTEGER PRIMARY KEY)");
             stmt.execute("INSERT INTO database_info VALUES (" + schemaVersion + ")");
@@ -254,6 +259,10 @@ class DatabaseMigrationTest {
                     "v7 did not add the offline_earnings uuid index");
             assertTrue(tables.contains("processed_purchases"),
                     "v8 did not create the processed_purchases table");
+            assertTrue(tables.contains("auction_purchases"),
+                    "v9 did not create the auction_purchases table");
+            assertTrue(indexes.contains("idx_auction_purchases_status"),
+                    "v9 did not add the auction_purchases status index");
 
             // And the data is still usable, not just present.
             try (Statement stmt = conn.createStatement();

@@ -36,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class DatabaseMigrationRollbackTest {
 
-    private static final int LATEST = 8;
+    private static final int LATEST = 9;
 
     @TempDir
     Path tempDir;

@@ -48,7 +48,8 @@ class SchemaDdlTest {
         new TradeVolumeSchema(t),
                 new LedgerSchema(t),
                 new CustomItemSchema(t),
-                new ProcessedPurchaseSchema(t));
+                new ProcessedPurchaseSchema(t),
+                new AuctionPurchaseSchema(t));
     }
 
     private Connection openSqlite(String dbName) throws SQLException {
@@ -129,6 +130,9 @@ class SchemaDdlTest {
                     "buy_price", "sell_price", "enabled", "discovery_methods", "first_discovered",
                     "last_seen"),
                     List.copyOf(columnsOf(conn, "custom_items").keySet()));
+            assertEquals(List.of("id", "auction_id", "buyer_uuid", "item_data", "amount", "cost",
+                    "currency", "status", "created_at"),
+                    List.copyOf(columnsOf(conn, "auction_purchases").keySet()));
 
             // F4: a fresh install must not create a DOUBLE money column again.
             assertEquals("DECIMAL(18,2)", columnsOf(conn, "player_balances").get("balance"));
@@ -281,7 +285,7 @@ class SchemaDdlTest {
             try (Statement stmt = conn.createStatement();
                     ResultSet rs = stmt.executeQuery("SELECT version FROM database_info")) {
                 assertTrue(rs.next());
-                assertEquals(8, rs.getInt("version"));
+                assertEquals(9, rs.getInt("version"));
             }
         }
         manager.close();
@@ -338,7 +342,7 @@ class SchemaDdlTest {
 
             try (ResultSet rs = stmt.executeQuery("SELECT version FROM database_info")) {
                 assertTrue(rs.next());
-                assertEquals(8, rs.getInt("version"));
+                assertEquals(9, rs.getInt("version"));
             }
         }
         manager.close();

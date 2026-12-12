@@ -16,6 +16,7 @@ import com.aureleconomy.database.impl.Database;
 import com.aureleconomy.database.impl.MySQLDatabase;
 import com.aureleconomy.database.impl.SQLiteDatabase;
 import com.aureleconomy.database.schema.AuctionOfferSchema;
+import com.aureleconomy.database.schema.AuctionPurchaseSchema;
 import com.aureleconomy.database.schema.AuctionSchema;
 import com.aureleconomy.database.schema.BuyOrderSchema;
 import com.aureleconomy.database.schema.CustomItemSchema;
@@ -38,7 +39,7 @@ import com.aureleconomy.database.types.SQLTypes;
  */
 public class DatabaseManager {
 
-    private static final int LATEST_SCHEMA_VERSION = 8;
+    private static final int LATEST_SCHEMA_VERSION = 9;
 
     private final AurelEconomy plugin;
     private final DatabaseSettings settings;
@@ -135,7 +136,8 @@ public class DatabaseManager {
                     new TradeVolumeSchema(t),
                     new LedgerSchema(t),
                     new CustomItemSchema(t),
-                    new ProcessedPurchaseSchema(t));
+                    new ProcessedPurchaseSchema(t),
+                    new AuctionPurchaseSchema(t));
 
             createTables();
             migrateLegacyBalances();
@@ -414,6 +416,15 @@ public class DatabaseManager {
                 // map. The row is claimed before the purchase executes, so a
                 // restart cannot replay it.
                 execute(conn, new ProcessedPurchaseSchema(database.getTypes()).create());
+                break;
+            case 9:
+                // H2: the marker for an auction purchase that has been paid
+                // for. The purchase writes it in the same transaction as the
+                // payment and the reduced stock, so a server that died
+                // halfway through can find the purchase on the next start and
+                // hand the item over.
+                execute(conn, new AuctionPurchaseSchema(database.getTypes()).create());
+                addIndexIfNotExists(conn, "auction_purchases", "idx_auction_purchases_status", "status");
                 break;
         }
     }

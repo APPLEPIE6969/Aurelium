@@ -12,7 +12,8 @@ public enum Table {
     TRADE_VOLUME("trade_volume"),
     TRANSACTION_LEDGER("transaction_ledger"),
     CUSTOM_ITEMS("custom_items"),
-    PROCESSED_PURCHASES("processed_purchases");
+    PROCESSED_PURCHASES("processed_purchases"),
+    AUCTION_PURCHASES("auction_purchases");
 
     private final String table;
 
