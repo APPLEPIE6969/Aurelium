@@ -92,6 +92,13 @@ class PurchaseUnitsMessageTest {
                 any(LedgerReason.class), any(), any())).thenReturn(true);
         when(economy.deposit(any(OfflinePlayer.class), any(BigDecimal.class), anyString(),
                 any(LedgerReason.class), any(), any())).thenReturn(true);
+        // H2: the unit purchase moves the money, the seller's share, the reduced
+        // stock and the purchase marker in one transaction. This test is about
+        // the messages, so the transaction is answered, not driven.
+        when(economy.moveWith(any(OfflinePlayer.class), any(OfflinePlayer.class), any(BigDecimal.class),
+                any(BigDecimal.class), anyString(), any(LedgerReason.class), any(LedgerReason.class),
+                any(), any(), any()))
+                .thenReturn(true);
         when(economy.getFormattedWithSymbol(any(BigDecimal.class), anyString())).thenReturn("A301.50");
         when(plugin.getEconomyManager()).thenReturn(economy);
 

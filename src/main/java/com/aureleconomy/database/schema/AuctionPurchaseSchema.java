@@ -29,6 +29,9 @@ public class AuctionPurchaseSchema extends Schema {
     /** The item was handed over. */
     public static final String STATUS_DELIVERED = "DELIVERED";
 
+    /** The table the rows live in. */
+    public static final String TABLE_NAME = "auction_purchases";
+
     public AuctionPurchaseSchema(SQLTypes t) {
         super(t);
     }

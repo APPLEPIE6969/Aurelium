@@ -329,6 +329,113 @@ public class EconomyManager {
         return committed;
     }
 
+    /**
+     * Work that runs inside a money transaction, on that transaction's own
+     * connection.
+     *
+     * <p>It is handed the connection so it cannot borrow a second one: the
+     * SQLite pool holds one, and a nested borrow would time out.
+     */
+    @FunctionalInterface
+    public interface TransactionalWork {
+        void run(Connection connection) throws SQLException;
+    }
+
+    /**
+     * Takes one player's money, gives another player their share, and does the
+     * caller's work, all in one transaction (H2).
+     *
+     * <p>The auction purchase has to move the money, reduce the listing's stock
+     * and leave a marker together. If any of it is outside, a crash in between
+     * leaves one side whole and the other short, and nothing in the database
+     * says which.
+     *
+     * <p>The two legs use the same guards the plain methods use: the debit only
+     * happens when the database agrees the payer can cover it, and the credit
+     * only happens when the row could be written. If either leg or the caller's
+     * work fails, nothing is committed.
+     *
+     * <p>The two legs are labelled separately, because they are two different
+     * movements: the payer's side is what the payment was for, and the payee's
+     * side is what the receipt was for.
+     *
+     * @return true only when the debit, the credit and the work all happened
+     */
+    public boolean moveWith(OfflinePlayer from, OfflinePlayer to, BigDecimal debited,
+            BigDecimal credited, String currency, LedgerReason reason, LedgerReason counterpartyReason,
+            String refId, String itemKey, TransactionalWork work) {
+        if (from == null || to == null)
+            return false;
+        if (debited == null || debited.compareTo(BigDecimal.ZERO) <= 0)
+            return false;
+        if (credited == null || credited.compareTo(BigDecimal.ZERO) < 0)
+            return false;
+        if (reason == null || counterpartyReason == null)
+            return false;
+
+        UUID fromId = from.getUniqueId();
+        UUID toId = to.getUniqueId();
+        BigDecimal debit = MoneyFormat.normalize(debited);
+        BigDecimal credit = MoneyFormat.normalize(credited);
+        boolean committed = false;
+
+        synchronized (plugin.getDatabaseManager().getWriteLock()) {
+            try (Connection connection = plugin.getDatabaseManager().getConnection()) {
+                boolean previousAutoCommit = true;
+                try {
+                    previousAutoCommit = connection.getAutoCommit();
+                    connection.setAutoCommit(false);
+
+                    if (debitRow(connection, fromId, currency, debit) >= 1
+                            && creditRow(connection, toId, currency, credit) >= 1) {
+                        if (work != null) {
+                            work.run(connection);
+                        }
+                        connection.commit();
+                        committed = true;
+                    } else {
+                        // Either the payer could not cover it or the payee could not
+                        // be credited. Nothing may be left half done.
+                        connection.rollback();
+                    }
+                } catch (SQLException | RuntimeException e) {
+                    try {
+                        connection.rollback();
+                    } catch (SQLException rollbackFailure) {
+                        plugin.getComponentLogger().error("Could not roll back a failed move", rollbackFailure);
+                    }
+                    plugin.getComponentLogger().error("Database error in EconomyManager while moving money", e);
+                } finally {
+                    try {
+                        connection.setAutoCommit(previousAutoCommit);
+                    } catch (SQLException restoreFailure) {
+                        plugin.getComponentLogger()
+                                .error("Could not restore autocommit after a move", restoreFailure);
+                    }
+                }
+            } catch (SQLException e) {
+                // Reaching here means the borrow itself failed, or the handle could
+                // not be returned. Nothing moved.
+                plugin.getComponentLogger().error(
+                        "Database error in EconomyManager while borrowing a connection to move money", e);
+            }
+
+            if (committed) {
+                updatePlayerMetadata(from);
+                updatePlayerMetadata(to);
+            }
+            // Both sides are refreshed either way, so the cache can never keep
+            // showing a balance the database did not agree to.
+            loadBalance(fromId, currency);
+            loadBalance(toId, currency);
+            if (committed) {
+                recordLedger(fromId, toId, reason, itemKey, debit.negate(), currency, refId);
+                recordLedger(toId, fromId, counterpartyReason, itemKey, credit, currency, refId);
+            }
+        }
+        return committed;
+    }
+
     private int debitRow(Connection connection, UUID uuid, String currency, BigDecimal amount)
             throws SQLException {
         try (PreparedStatement ps = connection.prepareStatement(

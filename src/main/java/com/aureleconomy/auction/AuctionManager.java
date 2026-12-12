@@ -1,6 +1,7 @@
 package com.aureleconomy.auction;
 
 import com.aureleconomy.AurelEconomy;
+import com.aureleconomy.database.schema.AuctionPurchaseSchema;
 import com.aureleconomy.economy.LedgerReason;
 import com.aureleconomy.economy.MoneyFormat;
 import java.math.BigDecimal;
@@ -15,6 +16,7 @@ import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -66,6 +68,9 @@ public class AuctionManager {
    this.plugin = plugin;
    this.defaultCurrency = plugin.getEconomyManager().getDefaultCurrency();
    loadAuctions();
+   // H2: a purchase that was paid for but never handed over is finished here,
+   // before the server takes its first order.
+   recoverUnfinishedPurchases();
    startExpiryTask();
    }
 
@@ -327,11 +332,29 @@ Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
 
  /**
  * Purchase a specific quantity of items from a UNIT-mode listing.
- * Returns the amount actually purchased (0 on failure).
+ *
+ * <p>H2: the money, the seller's share, the reduced stock and the purchase
+ * marker move in one database transaction, and the item is handed over on the
+ * thread that owns the inventory.
+ *
+ * <p>The purchase used to run entirely on an async task. It mutated the
+ * buyer's inventory off the main thread, which Bukkit does not allow, and it
+ * took the money before the listing said the stock was gone, so a database
+ * failure in between sold the same items twice. Now the row is the authority:
+ * a purchase that did not commit changed nothing, and a server that died after
+ * the commit leaves a marker that says the buyer is owed the item. The
+ * recovery at startup hands it over.
+ *
+ * @return the amount actually bought, or 0 when nothing was bought
  */
  public int purchaseUnits(com.aureleconomy.auction.AuctionItem auction, Player buyer, int quantity) {
  if (auction.getPurchaseMode() != AuctionItem.PurchaseMode.UNIT) {
  buyer.sendMessage(Component.text(MSG_MUST_USE_UNIT, NamedTextColor.RED));
+ return 0;
+ }
+
+ if (auction.isEnded()) {
+ buyer.sendMessage(Component.text("This auction has ended.", NamedTextColor.RED));
  return 0;
  }
 
@@ -347,104 +370,347 @@ Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
  return 0;
  }
 
- BigDecimal unitPrice = auction.getPricePerUnit();
- BigDecimal totalCost = MoneyFormat.normalize(unitPrice.multiply(BigDecimal.valueOf(quantity)));
- String currency = auction.getCurrency();
+ final int finalQuantity = quantity;
+ final String currency = auction.getCurrency();
+ final BigDecimal unitPrice = auction.getPricePerUnit();
+ final BigDecimal totalCost = MoneyFormat.normalize(unitPrice.multiply(BigDecimal.valueOf(finalQuantity)));
+ final String purchaseId = "ap-" + UUID.randomUUID();
 
  if (!plugin.getEconomyManager().has(buyer, totalCost, currency)) {
  buyer.sendMessage(Component.text("You don't have enough %currency!".replace("%currency%", currency), NamedTextColor.RED));
  return 0;
  }
 
- final int finalQuantity = quantity;
- final BigDecimal finalTotalCost = totalCost;
- final int remaining = available - quantity;
+ BigDecimal taxRate = BigDecimal.valueOf(plugin.getConfig().getDouble(CONF_TAX_PERCENT, DEFAULT_TAX.doubleValue()))
+ .divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP);
+ BigDecimal tax = MoneyFormat.normalize(totalCost.multiply(taxRate));
+ final BigDecimal payout = MoneyFormat.normalize(totalCost.subtract(tax));
 
- Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
- try {
  synchronized (auction) {
- if (auction.isEnded()) {
- buyer.sendMessage(Component.text("This auction has ended.", NamedTextColor.RED));
- return;
+ // The stock is read again inside the lock, so two buyers cannot both take
+ // the last item and the stack that is written back is the one that is left.
+ int current = auction.getAvailableQuantity();
+ if (current < finalQuantity) {
+ buyer.sendMessage(Component.text(MSG_INSUFFICIENT_ITEMS.replace("%d", String.valueOf(current)), NamedTextColor.RED));
+ return 0;
  }
- if (auction.getAvailableQuantity() < finalQuantity) {
- buyer.sendMessage(Component.text(MSG_INSUFFICIENT_ITEMS.replace("%d", String.valueOf(auction.getAvailableQuantity())), NamedTextColor.RED));
- return;
- }
+ final int remaining = current - finalQuantity;
 
- plugin.getEconomyManager().withdraw(buyer, finalTotalCost, currency,
-   LedgerReason.AUCTION_BUY, String.valueOf(auction.getId()), null);
-
- ItemStack purchased = auction.getItem().clone();
+ final ItemStack purchased = auction.getItem().clone();
  purchased.setAmount(finalQuantity);
+ final String itemData = itemToBase64(purchased);
+ final OfflinePlayer seller = Bukkit.getOfflinePlayer(auction.getSeller());
 
- if (com.aureleconomy.utils.InventoryUtils.hasSpace(buyer.getInventory(), purchased, finalQuantity)) {
- buyer.getInventory().addItem(purchased);
+ // One transaction: the buyer's money, the seller's share, the reduced stock
+ // and the marker. Either all of it happened or none of it did, so a failure
+ // cannot leave the money gone and the stock still on sale.
+ boolean paid = plugin.getEconomyManager().moveWith(buyer, seller, totalCost, payout, currency,
+ LedgerReason.AUCTION_BUY, LedgerReason.AUCTION_SALE, String.valueOf(auction.getId()), null, conn -> {
+ reduceStock(conn, auction, remaining, unitPrice);
+ writePurchaseMarker(conn, purchaseId, auction.getId(), buyer.getUniqueId(), itemData,
+ finalQuantity, totalCost, currency);
+ });
+
+ if (!paid) {
+ // The database refused the payment or the write. Nothing moved, so nothing is
+ // owed and the listing still has all of its stock.
+ buyer.sendMessage(Component.text("The purchase could not be completed.", NamedTextColor.RED));
+ return 0;
+ }
+
+ // The in-memory listing follows the row.
+ auction.getItem().setAmount(remaining);
+
+ // The handover, on the thread that owns the inventory.
+ handOverPurchase(new PurchaseHandover(purchaseId, auction, buyer, purchased, finalQuantity,
+ current, remaining, totalCost, payout, currency));
+ }
+
+ return finalQuantity;
+ }
+
+ /**
+ * Everything the handover needs, so the scheduled task carries the numbers it
+ * was given rather than reading them back out of the listing (H2).
+ */
+ private static final class PurchaseHandover {
+ final String purchaseId;
+ final com.aureleconomy.auction.AuctionItem auction;
+ final Player buyer;
+ final ItemStack item;
+ final int quantity;
+ final int available;
+ final int remaining;
+ final BigDecimal totalCost;
+ final BigDecimal payout;
+ final String currency;
+
+ PurchaseHandover(String purchaseId, com.aureleconomy.auction.AuctionItem auction, Player buyer,
+ ItemStack item, int quantity, int available, int remaining, BigDecimal totalCost,
+ BigDecimal payout, String currency) {
+ this.purchaseId = purchaseId;
+ this.auction = auction;
+ this.buyer = buyer;
+ this.item = item;
+ this.quantity = quantity;
+ this.available = available;
+ this.remaining = remaining;
+ this.totalCost = totalCost;
+ this.payout = payout;
+ this.currency = currency;
+ }
+ }
+
+ /**
+ * Hands the purchased stack to the buyer, on the main thread (H2).
+ *
+ * <p>Bukkit only lets the thread that owns a player touch its inventory, so
+ * the handover is scheduled rather than run inline. The database has already
+ * committed by then: the marker says the buyer is owed the item until the
+ * handover finishes, and the recovery at startup finishes it if the server
+ * died in between.
+ */
+ private void handOverPurchase(PurchaseHandover handover) {
+ Runnable task = () -> {
+ Player buyer = handover.buyer;
+ if (com.aureleconomy.utils.InventoryUtils.hasSpace(buyer.getInventory(), handover.item,
+ handover.quantity)) {
+ buyer.getInventory().addItem(handover.item);
+ // The item is in the buyer's hands. Until this lands the marker says the
+ // buyer is still owed it, and the recovery would hand it over again.
+ markPurchaseDelivered(handover.purchaseId);
  } else {
  // Give item via /ah collect
- plugin.getAuctionManager().sendToCollectionBin(buyer.getUniqueId(), purchased);
+ deliverPurchaseToBin(handover.purchaseId, buyer.getUniqueId(), handover.item);
  buyer.sendMessage(Component.text("Your inventory was full! The item has been sent to /ah collect.", NamedTextColor.YELLOW));
  }
 
- // Reduce the auction item stack
- auction.getItem().setAmount(remaining);
-
- // Pay seller (minus tax)
- BigDecimal taxRate = BigDecimal.valueOf(plugin.getConfig().getDouble(CONF_TAX_PERCENT, DEFAULT_TAX.doubleValue()))
- .divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP);
- BigDecimal tax = MoneyFormat.normalize(finalTotalCost.multiply(taxRate));
- BigDecimal sellerPayout = MoneyFormat.normalize(finalTotalCost.subtract(tax));
-
- Player seller = Bukkit.getPlayer(auction.getSeller());
- plugin.getEconomyManager().deposit(Bukkit.getOfflinePlayer(auction.getSeller()), sellerPayout, currency,
-   LedgerReason.AUCTION_SALE, String.valueOf(auction.getId()), null);
-
- String itemName = getItemDisplayName(auction.getItem());
- String paid = plugin.getEconomyManager().getFormattedWithSymbol(finalTotalCost, currency);
+ String itemName = getItemDisplayName(handover.auction.getItem());
+ String paid = plugin.getEconomyManager().getFormattedWithSymbol(handover.totalCost, handover.currency);
  // The partial and full messages take different arguments: the partial one
  // names the quantity bought and the quantity the listing held, the full one
  // names only the stack. Passing the partial arguments to both is what made
  // the count appear twice and pushed the price into the item name.
- String buyerMsg = remaining > 0
- ? String.format(MSG_PARTIAL_PURCHASE, finalQuantity, available, itemName, paid)
- : String.format(MSG_FULL_PURCHASE, available, itemName, paid);
+ String buyerMsg = handover.remaining > 0
+ ? String.format(MSG_PARTIAL_PURCHASE, handover.quantity, handover.available, itemName, paid)
+ : String.format(MSG_FULL_PURCHASE, handover.available, itemName, paid);
  buyer.sendMessage(Component.text(buyerMsg, NamedTextColor.GREEN));
 
- String earned = plugin.getEconomyManager().getFormattedWithSymbol(sellerPayout, currency);
- String sellerMsg = remaining > 0
- ? String.format(MSG_SELLER_PARTIAL, finalQuantity, available, itemName, earned, buyer.getName())
- : String.format(MSG_SELLER_FULL, available, itemName, earned, buyer.getName());
- if (seller != null) {
- seller.sendMessage(Component.text(sellerMsg, NamedTextColor.GREEN));
+ String earned = plugin.getEconomyManager().getFormattedWithSymbol(handover.payout, handover.currency);
+ String sellerMsg = handover.remaining > 0
+ ? String.format(MSG_SELLER_PARTIAL, handover.quantity, handover.available, itemName, earned, buyer.getName())
+ : String.format(MSG_SELLER_FULL, handover.available, itemName, earned, buyer.getName());
+ Player onlineSeller = Bukkit.getPlayer(handover.auction.getSeller());
+ if (onlineSeller != null) {
+ onlineSeller.sendMessage(Component.text(sellerMsg, NamedTextColor.GREEN));
  }
 
-// Update DB with remaining quantity
-  // This used to call getWriteLock() without synchronizing on it, which locked
-  // nothing and raced every other writer on the shared Connection.
-  synchronized (plugin.getDatabaseManager().getWriteLock()) {
-  try (Connection conn = plugin.getDatabaseManager().getConnection();
-        PreparedStatement ps = conn.prepareStatement("UPDATE auctions SET item_data = ?, price = ? WHERE id = ?")) {
-  ItemStack updatedStack = auction.getItem().clone();
-  updatedStack.setAmount(remaining);
-  ps.setString(1, itemToBase64(updatedStack));
-  ps.setBigDecimal(2, remaining > 0 ? unitPrice : BigDecimal.ZERO);
-  ps.setInt(3, auction.getId());
-  ps.executeUpdate();
-  }
-  }
-
- if (remaining <= 0) {
- endAuction(auction);
+ if (handover.remaining <= 0) {
+ endAuction(handover.auction);
  } else {
  com.aureleconomy.gui.AuctionGUI.refreshAllViewers(plugin);
  }
+ };
+
+ try {
+ Bukkit.getScheduler().runTask(plugin, task);
+ } catch (org.bukkit.plugin.IllegalPluginAccessException | IllegalStateException e) {
+ // The server is shutting down, so the task will never run. The marker stays
+ // CHARGED and the recovery at the next start hands the item over.
+ plugin.getComponentLogger().error("Could not schedule the auction handover for purchase "
+ + handover.purchaseId + "; the buyer stays owed the item", e);
+ }
+ }
+
+ /**
+ * Reduces the listing's stock in the row, inside the purchase transaction.
+ *
+ * <p>The row is the authority: it is written before anything is handed over,
+ * so a crash after this point leaves the listing showing less stock, not more.
+ */
+ private void reduceStock(Connection conn, com.aureleconomy.auction.AuctionItem auction, int remaining,
+ BigDecimal unitPrice) throws SQLException {
+ ItemStack updatedStack = auction.getItem().clone();
+ updatedStack.setAmount(remaining);
+ try (PreparedStatement ps = conn.prepareStatement(
+ "UPDATE auctions SET item_data = ?, price = ? WHERE id = ?")) {
+ ps.setString(1, itemToBase64(updatedStack));
+ ps.setBigDecimal(2, remaining > 0 ? unitPrice : BigDecimal.ZERO);
+ ps.setInt(3, auction.getId());
+ if (ps.executeUpdate() < 1) {
+ // The listing is gone. A purchase cannot be committed against a row that is
+ // not there, so the whole transaction is rolled back.
+ throw new SQLException("The auction " + auction.getId() + " is no longer in the database");
+ }
+ }
+ }
+
+ /** Writes the marker that says this purchase has been paid for (H2). */
+ private void writePurchaseMarker(Connection conn, String id, int auctionId, UUID buyer,
+ String itemData, int amount, BigDecimal cost, String currency) throws SQLException {
+ try (PreparedStatement ps = conn.prepareStatement(
+ "INSERT INTO " + AuctionPurchaseSchema.TABLE_NAME
+ + " (id, auction_id, buyer_uuid, item_data, amount, cost, currency, status, created_at)"
+ + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+ ps.setString(1, id);
+ ps.setInt(2, auctionId);
+ ps.setString(3, buyer.toString());
+ ps.setString(4, itemData);
+ ps.setInt(5, amount);
+ ps.setBigDecimal(6, cost);
+ ps.setString(7, currency);
+ ps.setString(8, AuctionPurchaseSchema.STATUS_CHARGED);
+ ps.setLong(9, System.currentTimeMillis());
+ ps.executeUpdate();
+ }
+ }
+
+ /** Marks the purchase as handed over (H2). */
+ private void markPurchaseDelivered(String purchaseId) {
+ try (Connection conn = plugin.getDatabaseManager().getConnection()) {
+ settlePurchase(conn, purchaseId);
+ } catch (SQLException e) {
+ plugin.getComponentLogger().error("Could not mark the auction purchase " + purchaseId
+ + " as delivered; the startup recovery may hand the item over twice", e);
+ }
+ }
+
+ /** The write that says the buyer has the item (H2). */
+ private void settlePurchase(Connection conn, String purchaseId) throws SQLException {
+ try (PreparedStatement ps = conn.prepareStatement(
+ "UPDATE " + AuctionPurchaseSchema.TABLE_NAME + " SET status = ? WHERE id = ?")) {
+ ps.setString(1, AuctionPurchaseSchema.STATUS_DELIVERED);
+ ps.setString(2, purchaseId);
+ ps.executeUpdate();
+ }
+ }
+
+ /**
+ * Puts the item in the buyer's collection bin and settles the purchase in one
+ * transaction (H2).
+ *
+ * <p>Both writes move together, so a crash cannot leave the marker saying the
+ * buyer is owed an item that is already in the bin.
+ */
+ private void deliverPurchaseToBin(String purchaseId, UUID buyer, ItemStack item) {
+ String itemData = itemToBase64(item);
+ synchronized (plugin.getDatabaseManager().getWriteLock()) {
+ try (Connection conn = plugin.getDatabaseManager().getConnection()) {
+ boolean previousAutoCommit = true;
+ try {
+ previousAutoCommit = conn.getAutoCommit();
+ conn.setAutoCommit(false);
+ insertCollectionBinRow(conn, buyer, itemData);
+ settlePurchase(conn, purchaseId);
+ conn.commit();
+ } catch (SQLException e) {
+ try {
+ conn.rollback();
+ } catch (SQLException rollbackFailure) {
+ plugin.getComponentLogger().error("Could not roll back a failed collection bin delivery", rollbackFailure);
+ }
+ plugin.getComponentLogger().error("Could not deliver the auction purchase " + purchaseId
+ + " to the collection bin", e);
+ } finally {
+ try {
+ conn.setAutoCommit(previousAutoCommit);
+ } catch (SQLException restoreFailure) {
+ plugin.getComponentLogger().error("Could not restore autocommit after a collection bin delivery", restoreFailure);
+ }
  }
  } catch (SQLException e) {
- plugin.getComponentLogger().error("Database error during unit purchase", e);
- buyer.sendMessage(Component.text("Purchase failed. Please try again.", NamedTextColor.RED));
+ plugin.getComponentLogger().error("Could not borrow a connection to deliver the auction purchase "
+ + purchaseId + " to the collection bin", e);
  }
- });
- return finalQuantity;
+ }
+ // The player's remembered bin no longer matches the table (M6).
+ invalidateCollectionBin(buyer);
+ com.aureleconomy.gui.AuctionGUI.refreshAllViewers(plugin);
+ }
+
+ /** The collection bin row itself, so every path writes the same row. */
+ private void insertCollectionBinRow(Connection conn, UUID playerUUID, String itemData) throws SQLException {
+ try (PreparedStatement ps = conn.prepareStatement(
+ "INSERT INTO auctions (seller_uuid, item_data, price, currency, is_bin, expiration, listing_fee, start_time, ended, collected) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+ ps.setString(1, playerUUID.toString());
+ ps.setString(2, itemData);
+ ps.setBigDecimal(3, BigDecimal.ZERO);
+ ps.setString(4, defaultCurrency);
+ ps.setBoolean(5, true);
+ ps.setLong(6, System.currentTimeMillis());
+ ps.setBigDecimal(7, BigDecimal.ZERO);
+ ps.setLong(8, System.currentTimeMillis());
+ ps.setBoolean(9, true);
+ ps.setBoolean(10, false);
+ ps.executeUpdate();
+ }
+ }
+
+ /** One unfinished purchase, read back from the marker table (H2). */
+ private static final class PendingPurchase {
+ final String id;
+ final UUID buyer;
+ final String itemData;
+
+ PendingPurchase(String id, UUID buyer, String itemData) {
+ this.id = id;
+ this.buyer = buyer;
+ this.itemData = itemData;
+ }
+ }
+
+ /** The purchases a previous run paid for but did not finish (H2). */
+ private List<PendingPurchase> readUnfinishedPurchases() {
+ List<PendingPurchase> pending = new ArrayList<>();
+ try (Connection conn = plugin.getDatabaseManager().getConnection();
+ PreparedStatement ps = conn.prepareStatement(
+ "SELECT id, buyer_uuid, item_data FROM " + AuctionPurchaseSchema.TABLE_NAME
+ + " WHERE status = ?")) {
+ ps.setString(1, AuctionPurchaseSchema.STATUS_CHARGED);
+ try (ResultSet rs = ps.executeQuery()) {
+ while (rs.next()) {
+ pending.add(new PendingPurchase(rs.getString("id"),
+ UUID.fromString(rs.getString("buyer_uuid")), rs.getString("item_data")));
+ }
+ }
+ } catch (SQLException e) {
+ plugin.getComponentLogger().error("Could not read the unfinished auction purchases", e);
+ }
+ return pending;
+ }
+
+ /**
+ * Finishes the purchases a previous run paid for but did not hand over (H2).
+ *
+ * <p>A purchase writes its marker in the same transaction as the payment and
+ * the reduced stock, so a row that still says CHARGED after a restart is a
+ * purchase the server took the money for and never finished. The item goes to
+ * the buyer's collection bin, which is a database row and therefore survives
+ * another crash.
+ *
+ * @return how many purchases were finished
+ */
+ public int recoverUnfinishedPurchases() {
+ List<PendingPurchase> pending = readUnfinishedPurchases();
+ if (pending.isEmpty()) {
+ return 0;
+ }
+ int recovered = 0;
+ for (PendingPurchase purchase : pending) {
+ ItemStack item = itemFromBase64(purchase.itemData);
+ if (item == null) {
+ plugin.getComponentLogger().error("Auction purchase " + purchase.id
+ + " has no item to hand over; it stays owed to " + purchase.buyer);
+ continue;
+ }
+ deliverPurchaseToBin(purchase.id, purchase.buyer, item);
+ recovered++;
+ plugin.getComponentLogger().info("Recovered auction purchase " + purchase.id
+ + ": the item was sent to the collection bin of " + purchase.buyer);
+ }
+ plugin.getComponentLogger().warn("Recovered " + recovered
+ + " auction purchase(s) that a previous run paid for but did not finish.");
+ return recovered;
  }
 
  public void cancelAuction(com.aureleconomy.auction.AuctionItem ai, Player player) {
@@ -923,20 +1189,8 @@ Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
 
  public void sendToCollectionBin(UUID playerUUID, ItemStack item) {
  Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
- try (Connection conn = plugin.getDatabaseManager().getConnection();
-        PreparedStatement ps = conn.prepareStatement(
- "INSERT INTO auctions (seller_uuid, item_data, price, currency, is_bin, expiration, listing_fee, start_time, ended, collected) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
- ps.setString(1, playerUUID.toString());
- ps.setString(2, itemToBase64(item));
- ps.setBigDecimal(3, BigDecimal.ZERO);
-   ps.setString(4, defaultCurrency);
- ps.setBoolean(5, true);
- ps.setLong(6, System.currentTimeMillis());
- ps.setBigDecimal(7, BigDecimal.ZERO);
- ps.setLong(8, System.currentTimeMillis());
- ps.setBoolean(9, true);
- ps.setBoolean(10, false);
- ps.executeUpdate();
+ try (Connection conn = plugin.getDatabaseManager().getConnection()) {
+ insertCollectionBinRow(conn, playerUUID, itemToBase64(item));
  // The player's remembered bin no longer matches the table (M6).
  invalidateCollectionBin(playerUUID);
  com.aureleconomy.gui.AuctionGUI.refreshAllViewers(plugin);

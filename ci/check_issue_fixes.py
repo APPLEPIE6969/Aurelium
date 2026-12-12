@@ -139,23 +139,28 @@ check(
 )
 
 # purchaseUnits used to call getWriteLock() without synchronizing, locking nothing.
-# The guard asserts the two things that matter, separately: that the monitor is
-# taken, and that the item_data write is inside the block it opened. It previously
-# pinned the exact try-with-resources header too, which broke when the connection
-# was added to that header for ownership (H1 commit 1). The header's shape is not
-# the contract; the lock and the write being inside it are.
+# H2 moved the whole purchase into EconomyManager.moveWith: the buyer's money, the
+# seller's share, the reduced stock and the purchase marker are one transaction,
+# and that transaction is inside the write lock. The guard still asserts the two
+# things that matter, separately: that the monitor is taken around the
+# transaction, and that the item_data write is inside that transaction.
+economy_src = strip_comments(read('src/main/java/com/aureleconomy/economy/EconomyManager.java'))
 _pu_src = method_body(auction_mgr, auction_mgr.find('public int purchaseUnits('))
-_pu_lock_start = _pu_src.find('synchronized (plugin.getDatabaseManager().getWriteLock())')
+_move_src = method_body(economy_src, economy_src.find('public boolean moveWith('))
+_move_lock_start = _move_src.find('synchronized (plugin.getDatabaseManager().getWriteLock())')
 check(
     '#33 AuctionManager.purchaseUnits synchronizes on the write lock',
-    _pu_lock_start != -1,
+    _move_lock_start != -1
+    and 'moveWith(' in _pu_src,
     'a bare getWriteLock() call returns the monitor without locking it',
 )
 check(
     '#33 AuctionManager.purchaseUnits writes item_data inside that lock',
-    _pu_lock_start != -1
-    and 'UPDATE auctions SET item_data' in method_body(_pu_src, _pu_lock_start),
-    'the item_data update must be inside the lock, not merely after it',
+    _move_lock_start != -1
+    and 'reduceStock(conn' in _pu_src
+    and 'UPDATE auctions SET item_data'
+    in method_body(auction_mgr, auction_mgr.find('private void reduceStock(')),
+    'the item_data update must be inside the transaction, not merely after it',
 )
 check(
     '#33 AuctionManager no longer notifies a lock it never held',
@@ -747,8 +752,7 @@ check(
 )
 check(
     'H9 the claim table ships in schema v8',
-    'LATEST_SCHEMA_VERSION = 8' in migration
-    and 'case 8:' in migration
+    'case 8:' in migration
     and 'new ProcessedPurchaseSchema(' in migration.split('case 8:', 1)[1],
     'the table has to be created by the migration, not only listed for fresh installs',
 )
@@ -1287,11 +1291,12 @@ check(
 # --------------------------------------------------------------------------
 check(
     'L6 the purchase messages are formatted with their own arguments',
-    'String.format(MSG_PARTIAL_PURCHASE, finalQuantity, available, itemName, paid)' in auction_mgr
-    and 'String.format(MSG_FULL_PURCHASE, available, itemName, paid)' in auction_mgr
-    and 'String.format(MSG_SELLER_PARTIAL, finalQuantity, available, itemName, earned,'
+    'String.format(MSG_PARTIAL_PURCHASE, handover.quantity, handover.available, itemName, paid)'
     in auction_mgr
-    and 'String.format(MSG_SELLER_FULL, available, itemName, earned,' in auction_mgr,
+    and 'String.format(MSG_FULL_PURCHASE, handover.available, itemName, paid)' in auction_mgr
+    and 'String.format(MSG_SELLER_PARTIAL, handover.quantity, handover.available, itemName, earned,'
+    in auction_mgr
+    and 'String.format(MSG_SELLER_FULL, handover.available, itemName, earned,' in auction_mgr,
     'one argument list for two messages is what doubled the count',
 )
 check(
@@ -1693,6 +1698,70 @@ check(
         read('src/test/java/com/aureleconomy/utils/MessagesTest.java'))
     and 'theOwnersConfigValuesAreMigrated' in strip_comments(
         read('src/test/java/com/aureleconomy/utils/MessagesTest.java')),
+)
+
+
+# --------------------------------------------------------------------------
+# H2: the unit purchase ran its whole body on an async task. It mutated the
+# buyer's inventory off the main thread, which Bukkit does not allow, and it
+# took the money before the listing's row said the stock was gone, so a
+# database failure in between sold the same items twice.
+# --------------------------------------------------------------------------
+_handover_src = method_body(auction_mgr, auction_mgr.find('private void handOverPurchase('))
+check(
+    'H2 the purchase does not run on an async task',
+    'runTaskAsynchronously' not in _pu_src,
+    'the whole purchase used to run off the main thread, which is where the '
+    'inventory was mutated',
+)
+check(
+    'H2 the handover is scheduled on the main thread',
+    'Bukkit.getScheduler().runTask(plugin, task)' in _handover_src
+    and 'runTaskAsynchronously' not in _handover_src,
+    'runTask is the main-thread executor; runTaskAsynchronously is the one the '
+    'bug came from',
+)
+check(
+    'H2 the inventory is only touched inside the handover',
+    'getInventory().addItem' not in _pu_src
+    and 'getInventory().addItem' in _handover_src,
+    'the mutation has to happen where the main thread runs it',
+)
+check(
+    'H2 the money, the stock and the marker move in one transaction',
+    'moveWith(' in _pu_src
+    and 'reduceStock(conn' in _pu_src
+    and 'writePurchaseMarker(conn' in _pu_src,
+    'a crash between them leaves the money gone and the stock still on sale',
+)
+check(
+    'H2 a purchase that did not commit is refused',
+    'if (!paid)' in _pu_src
+    and 'return 0;' in method_body(_pu_src, _pu_src.find('if (!paid)')),
+    'a refused write must not hand over an item',
+)
+check(
+    'H2 the marker table ships in schema v9',
+    'LATEST_SCHEMA_VERSION = 9' in migration
+    and 'case 9:' in migration
+    and 'new AuctionPurchaseSchema(' in migration.split('case 9:', 1)[1],
+    'the marker has to be created by the migration, not only listed for fresh installs',
+)
+check(
+    'H2 the startup recovery hands over what a previous run left owed',
+    'recoverUnfinishedPurchases();' in auction_mgr
+    and 'public int recoverUnfinishedPurchases()' in auction_mgr
+    and 'AuctionPurchaseSchema.STATUS_CHARGED' in auction_mgr,
+    'the in-between state is only safe if something finishes it',
+)
+check(
+    'H2 the handover test exists',
+    'theItemIsHandedOverOnTheMainThread' in strip_comments(
+        read('src/test/java/com/aureleconomy/auction/AuctionPurchaseHandoverTest.java'))
+    and 'aDatabaseFailureGivesNothingAndTakesNoMoney' in strip_comments(
+        read('src/test/java/com/aureleconomy/auction/AuctionPurchaseHandoverTest.java'))
+    and 'aPurchaseInterruptedBeforeTheHandoverIsRecoveredAtStartup' in strip_comments(
+        read('src/test/java/com/aureleconomy/auction/AuctionPurchaseHandoverTest.java')),
 )
 
 print()
