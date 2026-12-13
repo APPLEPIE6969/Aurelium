@@ -163,10 +163,21 @@ public class OrderManager {
                 }
             } catch (SQLException e) {
                 plugin.getComponentLogger().error("Failed to insert buy order", e);
-                plugin.getEconomyManager().deposit(Bukkit.getOfflinePlayer(player.getUniqueId()), totalToDeduct,
-                        currency, LedgerReason.ORDER_REFUND, null, null);
-                player.sendMessage(
-                        Component.text("A database error occurred. Your money has been refunded.", NamedTextColor.RED));
+                boolean refunded = plugin.getEconomyManager().deposit(Bukkit.getOfflinePlayer(player.getUniqueId()),
+                        totalToDeduct, currency, LedgerReason.ORDER_REFUND, null, null);
+                if (refunded) {
+                    player.sendMessage(
+                            Component.text("A database error occurred. Your money has been refunded.", NamedTextColor.RED));
+                } else {
+                    // H12: a refused refund is not a refund. The player is told the
+                    // truth and the amount is logged, so an operator can return it
+                    // by hand.
+                    plugin.getComponentLogger().error("The buy order insert failed and the refund of " + totalToDeduct
+                            + " " + currency + " to " + player.getName() + " was refused. The money is still held and "
+                            + "has to be returned by hand.");
+                    player.sendMessage(Component.text("A database error occurred and your money could not be refunded "
+                            + "automatically. An admin has to return it.", NamedTextColor.RED));
+                }
             }
         });
     }
@@ -199,8 +210,19 @@ public class OrderManager {
         int remainingItems = Math.max(0, order.getAmountRequested() - filled);
         BigDecimal refundAmount = order.getPricePerPiece().multiply(BigDecimal.valueOf(remainingItems));
         if (remainingItems > 0) {
-            plugin.getEconomyManager().deposit(Bukkit.getOfflinePlayer(player.getUniqueId()), refundAmount,
-                    order.getCurrency(), LedgerReason.ORDER_REFUND, String.valueOf(orderId), null);
+            boolean refunded = plugin.getEconomyManager().deposit(Bukkit.getOfflinePlayer(player.getUniqueId()),
+                    refundAmount, order.getCurrency(), LedgerReason.ORDER_REFUND, String.valueOf(orderId), null);
+            if (!refunded) {
+                // H12: a refused refund is not a refund. The order is cancelled
+                // either way, so the player has to be told that the money is
+                // still held and an operator has to return it.
+                plugin.getComponentLogger().error("The cancellation of order " + orderId + " was claimed but the refund of "
+                        + refundAmount + " " + order.getCurrency() + " to " + player.getName() + " was refused. The money "
+                        + "is still held and has to be returned by hand.");
+                player.sendMessage(Component.text("Your order was cancelled, but the refund could not be credited. "
+                        + "An admin has to return it.", NamedTextColor.RED));
+                return;
+            }
         }
 
         player.sendMessage(
@@ -339,8 +361,27 @@ public class OrderManager {
                         RoundingMode.HALF_UP);
                 BigDecimal finalPayout = rawPayout.subtract(taxAmount);
 
-                plugin.getEconomyManager().deposit(Bukkit.getOfflinePlayer(seller.getUniqueId()), finalPayout,
-                        currency, LedgerReason.ORDER_FILL, null, null);
+                boolean credited = plugin.getEconomyManager().deposit(Bukkit.getOfflinePlayer(seller.getUniqueId()),
+                        finalPayout, currency, LedgerReason.ORDER_FILL, null, null);
+                if (credited) {
+                    seller.sendMessage(Component.text("You sold " + finalFilled + "x items to a buy order for "
+                            + plugin.getEconomyManager().getFormattedWithSymbol(finalPayout, currency),
+                            NamedTextColor.GREEN)
+                            .append(Component.text(
+                                    " (Tax: " + plugin.getEconomyManager().getFormattedWithSymbol(taxAmount, currency)
+                                            + ")",
+                                    NamedTextColor.GRAY,
+                                    TextDecoration.ITALIC)));
+                } else {
+                    // H12: the seller has already handed the items over. A refused
+                    // payout is reported to the seller and logged with the order
+                    // and the amount, so an operator can pay it by hand.
+                    plugin.getComponentLogger().error("The payout of " + finalPayout + " " + currency + " for order "
+                            + orderId + " to " + seller.getName() + " was refused. The seller handed the items over and "
+                            + "has to be paid by hand.");
+                    seller.sendMessage(Component.text("Your items were delivered to the buy order, but the payment could "
+                            + "not be credited. An admin has to pay it.", NamedTextColor.RED));
+                }
 
                 // Fulfilling a buy order is a real market trade: the seller hands
                 // over stock and is paid. fillOrder is never reached from
@@ -355,15 +396,6 @@ public class OrderManager {
 
                 ItemStack toDeliver = new ItemStack(material, finalFilled);
                 plugin.getAuctionManager().sendToCollectionBin(buyerUuid, toDeliver);
-
-                seller.sendMessage(Component.text("You sold " + finalFilled + "x items to a buy order for "
-                        + plugin.getEconomyManager().getFormattedWithSymbol(finalPayout, currency),
-                        NamedTextColor.GREEN)
-                        .append(Component.text(
-                                " (Tax: " + plugin.getEconomyManager().getFormattedWithSymbol(taxAmount, currency)
-                                        + ")",
-                                NamedTextColor.GRAY,
-                                TextDecoration.ITALIC)));
 
                 String itemName = material.name().replace("_", " ");
                 Player buyer = Bukkit.getPlayer(buyerUuid);

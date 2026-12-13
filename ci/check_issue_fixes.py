@@ -1787,6 +1787,27 @@ check(
                                 'OrderEscrowTest.java')),
 )
 
+
+# --------------------------------------------------------------------------
+# H12: the buy-order refunds and the seller payout report a refused credit as
+# a failure instead of calling it a success.
+# --------------------------------------------------------------------------
+check(
+    'H12 the order refunds check their result',
+    order_mgr.count('boolean refunded = plugin.getEconomyManager().deposit') >= 2,
+    'a refused refund is not a refund, and the player was told it was one',
+)
+check(
+    'H12 the seller payout checks its result',
+    'boolean credited = plugin.getEconomyManager().deposit' in order_mgr,
+    'the seller handed the items over before the payout',
+)
+check(
+    'H12 the money result test exists',
+    os.path.exists(os.path.join(ROOT, 'src', 'test', 'java', 'com', 'aureleconomy', 'orders',
+                                'OrderMoneyResultTest.java')),
+)
+
 print()
 print(f'{checks - len(failures)}/{checks} checks passed')
 if failures:
