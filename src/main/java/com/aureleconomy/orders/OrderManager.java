@@ -112,8 +112,18 @@ public class OrderManager {
             return;
         }
 
-        plugin.getEconomyManager().withdraw(Bukkit.getOfflinePlayer(player.getUniqueId()), totalToDeduct, currency,
-                LedgerReason.ORDER_ESCROW, null, null);
+        // C6: the escrow debit is the authority. It is the guarded one, so it is
+        // refused when the balance the cache promised is not there: a spend that
+        // landed between the check above and the write, a row that was deleted,
+        // or a database fault. An order nobody paid for pays the seller out of
+        // nothing when it is filled, so a refused debit creates no order.
+        boolean paid = plugin.getEconomyManager().withdraw(Bukkit.getOfflinePlayer(player.getUniqueId()),
+                totalToDeduct, currency, LedgerReason.ORDER_ESCROW, null, null);
+        if (!paid) {
+            player.sendMessage(Component.text("The order could not be placed: the payment was refused.",
+                    NamedTextColor.RED));
+            return;
+        }
         if (feeAmount.compareTo(BigDecimal.ZERO) > 0) {
             player.sendMessage(
                     Component.text(

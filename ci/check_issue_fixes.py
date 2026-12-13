@@ -1764,6 +1764,29 @@ check(
         read('src/test/java/com/aureleconomy/auction/AuctionPurchaseHandoverTest.java')),
 )
 
+
+# --------------------------------------------------------------------------
+# C6: the buy-order escrow debit is the authority. An order nobody paid for
+# pays the seller out of nothing when it is filled.
+# --------------------------------------------------------------------------
+order_mgr = strip_comments(read('src/main/java/com/aureleconomy/orders/OrderManager.java'))
+check(
+    'C6 the buy order is only created when its escrow was taken',
+    'if (!paid)' in order_mgr
+    and 'ORDER_ESCROW' in order_mgr
+    and order_mgr.index('if (!paid)') < order_mgr.index('INSERT INTO buy_orders'),
+    'an order nobody paid for pays the seller out of nothing when it is filled',
+)
+check(
+    'C6 the order creation says so when the escrow was refused',
+    'The order could not be placed: the payment was refused.' in order_mgr,
+)
+check(
+    'C6 the escrow test exists',
+    os.path.exists(os.path.join(ROOT, 'src', 'test', 'java', 'com', 'aureleconomy', 'orders',
+                                'OrderEscrowTest.java')),
+)
+
 print()
 print(f'{checks - len(failures)}/{checks} checks passed')
 if failures:
