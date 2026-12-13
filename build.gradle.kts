@@ -24,8 +24,11 @@ subprojects {
         version = rootProject.version
 
         repositories {
-            mavenCentral()
+            // The PaperMC repository first: it proxies Maven Central, so the
+            // artifacts are found there without asking Central for them, and a
+            // rate limit on Central cannot fail the build.
             maven("https://repo.papermc.io/repository/maven-public/")
+            mavenCentral()
             maven("https://jitpack.io")
         }
 
