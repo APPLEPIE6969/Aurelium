@@ -40,6 +40,12 @@ player-facing summary of the same release is in
 
 - **A price typed by a player is refused before it becomes a number (economy)** *(fixes H5)* - `PriceParser` caps the value and refuses the exponent notation that used to read as an enormous number.
 
+- **A buy order is only created when its escrow was taken (orders)** *(fixes C6)* - `createOrder` withdrew the escrow and the creation fee, ignored the result, and inserted the order row whatever the database said. The debit is the guarded one, so a refused debit left an order nobody had paid for, and filling that order paid the seller with a real credit and handed the buyer the items. The debit is the authority now: a refused debit creates no order, the player is told the order was not placed, and the creation fee is not announced.
+
+- **A refused refund or payout is reported as a failure (orders)** *(fixes H12)* - the refund after a failed order insert, the cancellation refund and the seller payout on a fill all ignored their result and reported a success. The player was told "Your money has been refunded" when the refund did not land, and the seller was told the sale was paid when the payout was refused after the items had gone. Each one checks the result now, reports the refusal and logs the amount with the order, the player and the seller, so an operator can return it by hand.
+
+- **`/eco give` and `/eco take` report a refused write as a failure (commands, resources)** *(fixes M21)* - both commands ignored the result of the write and told the admin it had happened. Both check the result now, and `messages.yml` carries the two failure texts. A key that is missing from an owner's `messages.yml` falls back to the packaged default, so an existing server needs nothing done to it.
+
 - **Money columns are exact and there is a ledger for them (database)** *(fixes F1, F4)* - migration v7 adds `transaction_ledger` and retypes the money columns to `DECIMAL(18,2)` on MySQL. The writer is a bounded queue flushed every five seconds and on disable, and `/eco history <player>` reads it back a page at a time. The retype is skipped on SQLite on purpose: `DECIMAL` there is NUMERIC affinity and would rewrite every money table for a type name, and the write path's `setScale(2)` already bounds the drift.
 
 - **Every rounding of money goes through one policy (economy, new file)** *(fixes L5)* - `MoneyFormat` holds the scale and the mode, and every amount the plugin stores or shows is rounded HALF_UP. The economy layer used HALF_EVEN while the prices used HALF_UP, so a balance and the price that produced it could disagree in the last cent.
@@ -61,6 +67,8 @@ player-facing summary of the same release is in
 - **The auction house has pages (gui)** *(fixes F5)* - 45 listings a page, with the page living in the same view as the search, so a player who searched pages through the matches.
 
 - **A purchase message tells you what you bought (auction)** *(fixes L6)* - the count after "of" is what the listing held, and the full-stack message no longer prints the count twice and loses the price.
+
+- **The listing fee is charged or it is not charged (auction, gui)** *(fixes M20)* - `/ah sell` and the auction house window both withdrew the fee and ignored the result, so a refused debit still listed the item and the seller got a free listing while the server lost the fee. When the insert failed, both paths refunded the fee and ignored that result too, and told the player the fee had been refunded when it had not. A refused debit now lists nothing and says the fee could not be charged, and a refused refund says the money was not returned and is logged with the player and the amount.
 
 - **A unit purchase moves the money, the stock and the handover together (auction, economy, database)** *(fixes H2)* - `purchaseUnits` ran its whole body on an async task. It called `addItem` on the buyer's inventory from that thread, which Bukkit does not allow, and it withdrew before the listing's row said the stock was gone, so a database failure in between duplicated the stock after a restart. The buyer's money, the seller's share, the reduced stock and a new `auction_purchases` marker are one transaction now, through `EconomyManager.moveWith`, and the handover is scheduled with `runTask`, the main-thread executor. The marker says `CHARGED` until the handover finishes, and a row that is still `CHARGED` at the next start is handed to the buyer's collection bin by the startup recovery. The marker table ships as schema v9.
 
@@ -130,6 +138,12 @@ player-facing summary of the same release is in
 
 - **`AuctionPurchaseHandoverTest` (auction, new file)** - the handover does not touch the inventory until the scheduled main-thread task runs, and it runs on the main thread; the listing's row is reduced and the marker says `CHARGED` before the item moves; a purchase the database refuses gives nothing, takes no money and schedules no handover; and a purchase that was paid for but never handed over is finished at the next start.
 
+- **`OrderEscrowTest`, `OrderMoneyResultTest` (orders, new files)** - the escrow debit is the authority: an order against a balance the database refuses creates no row and takes no money. The three credits that ignored their result are the other side of the same file: a refused refund after a failed insert, a refused cancellation refund and a refused seller payout each leave the money where it was, are reported as failures and are logged.
+
+- **`ListingFeeResultTest` (auction, new file)** - a refused listing fee lists nothing and says so, a refused refund says the money was not returned rather than that it was, and a paid-for listing still goes through.
+
+- **`EconomyAdminMoneyResultTest` (commands, new file)** - a refused `/eco give` and a refused `/eco take` report the failure and change no balance, and an accepted give moves the money and says so.
+
 - **`PurchaseIdempotencyTest`, `SqlitePurchaseIdempotencyTest` (webstore, new files)** - the same key gives the same purchase in both queues, a different key a different one, another player's key is not the same purchase, and a queue file from before the key existed still opens and deduplicates.
 
 - **`MessagesTest` (utils, new file)** - the file is written on the first start, an edited file is what the plugin reads, a key the owner deleted falls back to the packaged default, the owner's config values are copied into the file, and a file that is already there is not overwritten.
@@ -160,6 +174,7 @@ change is a single line that a unit test cannot reach.
 | C3 | `EconomyTransferTest` |
 | C4 | `EconomyManagerLoadBalanceTest` |
 | C5 | `OrderManagerFillTest` |
+| C6 | `OrderEscrowTest` |
 | H1 | `DatabaseConcurrencyTest` |
 | H2 | `AuctionPurchaseHandoverTest` |
 | H4 | `WebBinPurchaseTest`, `DashboardApiHandlerBidTest` |
@@ -169,6 +184,7 @@ change is a single line that a unit test cannot reach.
 | H8 | `SpawnerListenerTest` |
 | H9 | `CloudPurchaseDedupTest`, `ProcessedPurchaseStoreTest` |
 | H10 | `SqlitePurchaseQueueTest`, `WebPurchaseExecutorTest` |
+| H12 | `OrderMoneyResultTest` |
 | F1 | `EconomyLedgerTest`, `LedgerServiceTest`, `EconomyHistoryTest` |
 | F2 | `BulkBuyServiceTest`, `BulkBuyPurchaseTest`, the Bedrock mobile end-to-end job |
 | F3 | `SessionRateLimiterTest`, `DashboardRequestLimitsTest` |
@@ -190,6 +206,8 @@ change is a single line that a unit test cannot reach.
 | M12 | `VaultInstallerTest` |
 | M13 | `DashboardAuthTest` |
 | M14 | `OfflineEarningCurrencyTest` |
+| M20 | `ListingFeeResultTest` |
+| M21 | `EconomyAdminMoneyResultTest` |
 | L1 | contract (the update check runs once per enable) |
 | L2 | `ItemDiscoveryListenerTest` |
 | L3 | `CustomItemDisableFlushTest` |
@@ -205,6 +223,7 @@ change is a single line that a unit test cannot reach.
 - Every fix above ships with a test that fails on the old code, and every test was mutation-verified: the target line was changed back and the test was watched to fail.
 - `config-version` moved from 2 to 8 over the release. The config is migrated on startup and the console says so. The database schema is at v9 (v8 adds the dashboard's purchase claims, v9 the auction purchase marker) and is migrated on startup as well.
 - The money API was moved onto the honest methods one call site at a time. Each move is in its own commit with its own test, so a money change is never hidden inside a bigger one.
+- The ten call sites that ignored the money result are covered by C6, H12, M20 and M21. Each one checks the result now, and each has a test that fails on the old code. The window path of M20 needs a chat prompt and a window rebuild to reach, so it is guarded by a static contract instead.
 - The static contract checks in `ci/check_issue_fixes.py` were extended with every fix in this release, and each new contract was mutation-verified as well.
 
 ## v1.5.4.1 - Dashboard Market Item Identity, and an honest money API

@@ -43,6 +43,11 @@
 - **The dashboard never shows "NaN"** for an amount it could not read.
 - **A purchase message tells you what you bought**, without counting the items twice.
 - **Buying part of a stack is safe from a crash or a database error.** The payment, the reduced stack and a note that the purchase happened now move together, the item goes into your inventory on the server's main thread, and a server that stops between paying and handing over leaves the item waiting for you in your collection bin the next time it starts.
+- **A buy order cannot exist without being paid for.** The money was taken and the answer thrown away, so an order could be placed for a balance that was not there, and selling into that order paid the seller out of nothing. The payment is the authority now: if it does not go through, no order is created and you are told.
+- **A cancelled order tells you when the money could not be returned.** The refund was reported as done whether or not it was, so a player could be left with the order cancelled and the money gone and no idea. It is now reported as a failure, with the amount written to the console so an admin can return it by hand.
+- **A seller is told when a buy order payment could not be credited.** The items had already changed hands by then, so the seller was told the sale was paid when it was not.
+- **Listing an item tells you when the listing fee could not be charged,** and the item is not listed. If the listing fails and the fee cannot be returned, you are told that instead of being told the fee came back.
+- **An admin command tells the admin when the money did not move.** Giving and taking money with `/eco` reported success even when the database refused the write, which is the wrong answer to believe when you are dealing with someone who is cheating.
 
 ### Security
 
