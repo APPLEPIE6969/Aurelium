@@ -17,6 +17,7 @@ A standalone economy plugin for Minecraft Paper.
 - **Vault Support** - Fully compatible with Vault-dependent plugins (ShopGUI+, Essentials, etc.)
 - **Database** - SQLite or MySQL storage with automatic migration
 - **Offline Earnings** - Get paid for auction sales even when offline
+- **Money History** - Every movement of money is recorded, and `/eco history <player>` reads it back
 
 ### Server Market
 A server-owned shop with dynamic pricing and three interface modes:
@@ -33,26 +34,29 @@ A server-owned shop with dynamic pricing and three interface modes:
 - Natural Recovery: Prices passively drift toward base value every 10 minutes
 
 **Quality of Life:**
-- Live UI updates every 1 second while a menu is open
+- Live updates: the window refreshes when the market changes, not on a timer
+- Phone friendly: a plain tap can buy a whole stack, and shift-click still works on a desktop
 - Page indicator books showing current page (e.g., "Page 1 of 5")
 - Compass search button to find any item
 - Market Crash Alerts for bargain-priced high-value items
 - Smart inventory: purchases fill partial stacks first
 
 **Performance:**
-- Viewer-Only Refresh: logic dormant unless a player has a menu open
+- Viewer-Only Work: the windows read from a snapshot and refresh on change
 - Batched Disk I/O: transaction data saved in background batches
 - O(1) Data Access: local caching for near-zero CPU impact
-- Massive Catalog: all building blocks + 60+ mob spawners
+- Massive Catalog: over a thousand items, including every building block and 80+ mob spawners
 
 ### Auction House
 A fully self-contained player-driven exchange:
 
-- 100% GUI Driven: sell items, place bids, make private offers via in-menu buttons
+- GUI Driven: sell items, place bids, make private offers from the window or the command
 - Safety Confirmations: dedicated confirmation screen before deducting funds
 - Manage Offers: `/ah offers` to Accept or Decline incoming deals
-- Live Updates: GUI refreshes instantly for all players on buys, bids, cancels; timers update every second
+- Live Updates: the window refreshes for everyone when an auction changes
 - Auto-Refunds: outbid? Money instantly returned
+- Paged Listings: 45 a page, so a busy auction house is never hidden behind the first screen
+- Buy Part of a Stack: the server can list items per unit, and the buyer chooses how many
 
 ### Buy Orders
 A global request system for offline purchasing:
@@ -89,7 +93,7 @@ Automatically discovers custom items from popular third-party plugins:
 
 ![Web Buy Orders](https://raw.githubusercontent.com/APPLEPIE6969/Aurelium/Latest/docs/images/web-buy-orders.png)
 
-- **Price Tracker** - interactive chart with 7-day history, bezier curves, gradient fills, hover tooltips
+- **Price Tracker** - a chart per item with 7-day history, a gradient fill and a hover readout
 
 ![Web Chart](https://raw.githubusercontent.com/APPLEPIE6969/Aurelium/Latest/docs/images/web-price-tracker.png)
 
@@ -102,6 +106,8 @@ Automatically discovers custom items from popular third-party plugins:
 - Multi-Currency UI: custom currency symbols synced from `config.yml`
 - Icon Fallbacks: falls back to older item textures on older MC versions
 - Secure Sessions: `/web` in-game generates a time-limited link (rolling 1-hour timeout)
+- Log Out: the header has a button that ends the session link straight away
+- Price Tracker: a chart per item, with the last seven days of prices and the volume behind it
 - Tab Sleep Mode: no network/CPU when tab is inactive; instant wake on return
 - RAM Optimized: per-server memory under 1MB via raw JSON string caching
 - Activation Queue: fair waitlist when cloud server hits its 256MB limit
@@ -139,6 +145,10 @@ Automatically discovers custom items from popular third-party plugins:
 | Command | Description | Permission |
 | :--- | :--- | :--- |
 | `/eco <give\|take\|set> <player> <amount> [currency]` | Modify player balances | `aureleconomy.admin` |
+| `/eco history <player> [page]` | Read a player's money history | `aureleconomy.admin` |
+| `/eco pricereset <key\|*>` | Put the configured price back for one item or for all of them | `aureleconomy.admin` |
+| `/eco pricesnapshot` | Save the current prices so they can be put back later | `aureleconomy.admin` |
+| `/eco pricerestore` | Restore the saved prices | `aureleconomy.admin` |
 | `/customitems` | Open the custom items browser | `aureleconomy.admin` |
 | `/customitems scan` | Force rescan all supported custom item plugins | `aureleconomy.admin` |
 | `/customitems list` | View all discovered custom items | `aureleconomy.admin` |
@@ -161,6 +171,8 @@ Automatically discovers custom items from popular third-party plugins:
 | `aureleconomy.orders` | Use buy orders | Everyone |
 | `aureleconomy.stocks` | View market trends | Everyone |
 | `aureleconomy.web` | Use /web | Everyone |
+| `aureleconomy.bulkbuy` | Buy a stack with a plain tap in the market | Everyone |
+| `aureleconomy.spawner-mine` | Mine a spawner and receive it with its mob type | OP only |
 | `aureleconomy.admin` | Admin commands (eco, customitems) | OP only |
 
 ---
@@ -198,6 +210,19 @@ database:
 without needing a truststore. Use `VERIFY_CA` or `VERIFY_IDENTITY` if the database is reached over
 an untrusted network, since those also validate the server certificate.
 
+### Data Retention
+
+Ended auctions that both sides have collected, offline earnings nobody came back for and old
+database backups are removed on a schedule. Set a value to 0 to keep that kind of data forever.
+
+```yaml
+database:
+  retention:
+    auctions-days: 30
+    offline-earnings-days: 30
+    backups-days: 30
+```
+
 ### Economy
 
 ```yaml
@@ -209,6 +234,7 @@ economy:
       starting-balance: 100.0
   max-balance: -1       # -1 = unlimited
   min-pay-amount: 0.01
+  max-transaction-price: 1.0e12  # ceiling for any amount a player types
 ```
 
 ### Market Items
@@ -221,8 +247,8 @@ market-items:
     buy: 5000.0    # Cost to buy from server
     sell: 0.0      # 0.0 = selling disabled
   DIRT:
-    buy: 1.0
-    sell: 0.5      # Players can sell for 0.5
+    buy: 2.0
+    sell: 1.0      # Players can sell for 1.0
   BEDROCK:
     buy: -1.0      # -1.0 = buying disabled
 ```
@@ -234,8 +260,8 @@ market:
   enabled: true
   gui-mode: modern              # "classic" or "modern"
   dynamic-pricing: true
-  price-increase-per-buy: 0.001 # +0.1% per buy
-  price-decrease-per-sell: 0.001 # -0.1% per sell
+  price-increase-per-buy: 0.001 # +0.1% per item bought
+  price-decrease-per-sell: 0.001 # -0.1% per item sold
   default-sell-ratio: 0.5
   price-floor: 0.2              # Can't drop below 20% of base
   price-ceiling: 5.0            # Can't rise above 500% of base
@@ -256,6 +282,30 @@ auction-house:
   sales-tax-percent: 5.0
   max-listings-per-player: -1   # -1 = unlimited
   min-listing-price: 1.0
+  purchase-mode: STACK          # STACK sells the whole stack, UNIT sells it per item
+```
+
+### Bulk Buy
+
+A plain tap buys one item by default and shift-click buys a stack. On a phone the shift-click is
+unreliable, so a player on a phone can have a plain tap buy the stack instead. The plugin detects
+Android and iOS players through Floodgate, and every player can switch it on or off by hand.
+
+```yaml
+bulk-buy:
+  auto-detect-mobile: true
+  mobile-device-os: [GOOGLE, IOS]  # GOOGLE is Android, IOS is iOS
+  default-amount: 64
+```
+
+### Spawners
+
+A spawner is only mined with a tool that has Silk Touch, and only by a player who has the
+`aureleconomy.spawner-mine` permission.
+
+```yaml
+spawners:
+  require-silk-touch: true      # false lets any pickaxe produce the item
 ```
 
 ### Buy Orders
@@ -285,6 +335,7 @@ web:
     session-timeout-minutes: 60
     snapshot-interval-seconds: 30
     price-history-interval-minutes: 10
+    cors-allowed-origins: []   # full origins allowed to call the API, empty means same-origin only
   cloud:                 # only used when mode is "cloud"
     url: "https://aurelium.alwaysdata.net"
     sync-interval: 30

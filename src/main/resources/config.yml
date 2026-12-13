@@ -94,7 +94,7 @@ market:
   # "classic" = plain chest, "modern" = styled with borders and gradients
   gui-mode: modern
   dynamic-pricing: true
-  # How much prices shift per transaction (0.001 = 0.1%)
+  # How much the price shifts per item bought or sold (0.001 = 0.1%)
   price-increase-per-buy: 0.001
   price-decrease-per-sell: 0.001
   # Sell price = buy price * this ratio
