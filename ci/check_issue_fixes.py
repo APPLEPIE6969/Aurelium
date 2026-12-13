@@ -1808,6 +1808,28 @@ check(
                                 'OrderMoneyResultTest.java')),
 )
 
+
+# --------------------------------------------------------------------------
+# M20: the auction listing fee is charged or it is not charged, and a refund
+# that did not land is not called a refund.
+# --------------------------------------------------------------------------
+check(
+    'M20 the listing fee debit is checked on both paths',
+    'if (!feePaid)' in auction_cmd and 'if (!feePaid)' in auction_gui,
+    'a refused fee debit still listed the item, so the listing was free',
+)
+check(
+    'M20 a refused listing fee refund is not called a refund',
+    'boolean refunded = plugin.getEconomyManager().deposit' in auction_cmd
+    and 'boolean refunded = plugin.getEconomyManager().deposit' in auction_gui,
+    'the player was told the fee came back when it did not',
+)
+check(
+    'M20 the listing fee test exists',
+    os.path.exists(os.path.join(ROOT, 'src', 'test', 'java', 'com', 'aureleconomy', 'auction',
+                                'ListingFeeResultTest.java')),
+)
+
 print()
 print(f'{checks - len(failures)}/{checks} checks passed')
 if failures:

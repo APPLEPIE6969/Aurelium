@@ -399,7 +399,16 @@ public class AuctionGUI extends GUIHolder {
   return;
  }
 
- plugin.getEconomyManager().withdraw(player, fee, currency);
+ // M20: the fee debit is the authority. A refused debit means the fee was not
+ // charged, so the item is not listed either: the seller would get a free
+ // listing and the server would lose the fee.
+ boolean feePaid = plugin.getEconomyManager().withdraw(player, fee, currency);
+ if (!feePaid) {
+  player.sendMessage(Component.text("The listing fee could not be charged, so the item was not listed.",
+  NamedTextColor.RED));
+  open();
+  return;
+ }
 
 // listAuction persists on an async task, so the listing only reaches activeAuctions
   // (and therefore the GUI) later. Reopen from the completion callback instead of
@@ -408,9 +417,18 @@ public class AuctionGUI extends GUIHolder {
   plugin.getAuctionManager().listAuction(player.getUniqueId(), toList, price, currency, true,
   WEEK_MILLIS, fee, mode, (listed) -> {
   if (listed == null) {
-   plugin.getEconomyManager().deposit(player, fee, currency);
-   player.sendMessage(
-   Component.text("Could not list the item. Your item was not taken and your listing fee has been refunded.", NamedTextColor.RED));
+   // M20: a refused refund is not a refund. The player is told the truth and
+   // the amount is logged, so an operator can return it by hand.
+   boolean refunded = plugin.getEconomyManager().deposit(player, fee, currency);
+   if (refunded) {
+    player.sendMessage(
+    Component.text("Could not list the item. Your item was not taken and your listing fee has been refunded.", NamedTextColor.RED));
+   } else {
+    plugin.getComponentLogger().error("The listing of " + fee + " " + currency + " for " + player.getName()
+    + " failed and the fee refund was refused. The money is still held and has to be returned by hand.");
+    player.sendMessage(
+    Component.text("Could not list the item. Your item was not taken, but the listing fee could not be refunded. An admin has to return it.", NamedTextColor.RED));
+   }
   } else {
    // Clear the hand only now that the listing is durable. Clearing it before the
    // insert lost the item outright whenever the insert failed (issue #33).
