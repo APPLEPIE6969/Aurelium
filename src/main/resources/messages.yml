@@ -15,4 +15,6 @@ economy:
   insufficient-funds: "You don't have enough %currency%!"
   admin-give: "Gave <green>%amount%%symbol%</green> (%currency%) to <yellow>%player%</yellow>."
   admin-take: "Took <red>%amount%%symbol%</red> (%currency%) from <yellow>%player%</yellow>."
+  admin-give-failed: "Could not give <red>%amount%%symbol%</red> (%currency%) to <yellow>%player%</yellow>. The balance was not changed."
+  admin-take-failed: "Could not take <red>%amount%%symbol%</red> (%currency%) from <yellow>%player%</yellow>. The balance was not changed."
   admin-set: "Set <yellow>%player%</yellow>'s balance to <green>%amount%%symbol%</green> (%currency%)."

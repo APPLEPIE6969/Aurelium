@@ -1830,6 +1830,29 @@ check(
                                 'ListingFeeResultTest.java')),
 )
 
+
+# --------------------------------------------------------------------------
+# M21: the admin give and take report a refused write as a failure instead of
+# telling the admin the money moved.
+# --------------------------------------------------------------------------
+check(
+    'M21 the admin give and take check their result',
+    'economy.admin-give-failed' in economy_cmd_src
+    and 'economy.admin-take-failed' in economy_cmd_src,
+    'the admin was told the money moved when the database refused the write',
+)
+check(
+    'M21 the failure texts ship with the plugin',
+    'admin-give-failed' in read('src/main/resources/messages.yml')
+    and 'admin-take-failed' in read('src/main/resources/messages.yml'),
+    'a text that is not in the file falls back to the key, which is not a message',
+)
+check(
+    'M21 the admin money result test exists',
+    os.path.exists(os.path.join(ROOT, 'src', 'test', 'java', 'com', 'aureleconomy', 'commands',
+                                'EconomyAdminMoneyResultTest.java')),
+)
+
 print()
 print(f'{checks - len(failures)}/{checks} checks passed')
 if failures:

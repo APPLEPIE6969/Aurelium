@@ -302,26 +302,35 @@ public class EconomyCommand implements CommandExecutor, TabCompleter {
  String prefix = plugin.getMessages().get("prefix");
 
  switch (action) {
- case "give":
- plugin.getEconomyManager().deposit(target, amount, currency, LedgerReason.ADMIN_GIVE, null, null);
+ // M21: the write is the authority. A refused credit is not a gift and a
+ // refused debit is not a seizure, so the admin is told what happened rather
+ // than a success that did not happen.
+ case "give": {
+ boolean credited = plugin.getEconomyManager().deposit(target, amount, currency, LedgerReason.ADMIN_GIVE,
+ null, null);
+ String giveKey = credited ? "economy.admin-give" : "economy.admin-give-failed";
  Bukkit.getScheduler().runTask(plugin, () ->
  sender.sendMessage(mm.deserialize(prefix +
- plugin.getMessages().get("economy.admin-give")
+ plugin.getMessages().get(giveKey)
  .replace("%player%", displayName)
  .replace("%currency%", currency)
  .replace("%amount%", plugin.getEconomyManager().format(amount, currency))
  .replace("%symbol%", plugin.getEconomyManager().getCurrencySymbol(currency)))));
  break;
- case "take":
- plugin.getEconomyManager().withdraw(target, amount, currency, LedgerReason.ADMIN_TAKE, null, null);
+ }
+ case "take": {
+ boolean debited = plugin.getEconomyManager().withdraw(target, amount, currency, LedgerReason.ADMIN_TAKE,
+ null, null);
+ String takeKey = debited ? "economy.admin-take" : "economy.admin-take-failed";
  Bukkit.getScheduler().runTask(plugin, () ->
  sender.sendMessage(mm.deserialize(prefix +
- plugin.getMessages().get("economy.admin-take")
+ plugin.getMessages().get(takeKey)
  .replace("%player%", displayName)
  .replace("%currency%", currency)
  .replace("%amount%", plugin.getEconomyManager().format(amount, currency))
  .replace("%symbol%", plugin.getEconomyManager().getCurrencySymbol(currency)))));
  break;
+ }
  case "set":
  plugin.getEconomyManager().setBalance(target, amount, currency);
  Bukkit.getScheduler().runTask(plugin, () ->
