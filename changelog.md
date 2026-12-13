@@ -42,6 +42,7 @@
 - **The dashboard's price and the price you were charged are the same number to the last cent.**
 - **The dashboard never shows "NaN"** for an amount it could not read.
 - **A purchase message tells you what you bought**, without counting the items twice.
+- **Buying part of a stack is safe from a crash or a database error.** The payment, the reduced stack and a note that the purchase happened now move together, the item goes into your inventory on the server's main thread, and a server that stops between paying and handing over leaves the item waiting for you in your collection bin the next time it starts.
 
 ### Security
 
@@ -58,7 +59,7 @@ Nothing for the ordinary case. Take the download that matches your Minecraft ver
 Two things changed where you might want to look:
 
 - **The messages moved out of your config file into a new file next to it**, the messages file. The texts you had set are copied into it, so nothing is lost. The new file is written on the first start and is yours to edit from then on.
-- **Your database is upgraded on the first start** to add the money history and to store prices exactly. It happens once, on startup, and the console tells you when it is done. **Take a backup of your database before the first start on a new version**, the same as for any upgrade.
+- **Your database is upgraded on the first start** to add the money history, to store prices exactly, and to keep a record of the purchases the server has already handled. It happens once, on startup, and the console tells you when it is done. **Take a backup of your database before the first start on a new version**, the same as for any upgrade.
 
 If you want the old texts back in your config file, they are still there and still ignored. Nothing reads them any more.
 

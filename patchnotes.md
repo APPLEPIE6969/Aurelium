@@ -16,6 +16,8 @@ player-facing summary of the same release is in
 
 - **The player-facing texts moved out of `config.yml` into `messages.yml` (config, new file)** *(fixes F8)* - the values an owner had in `config.yml` are copied into the new file on the first start, so nothing is lost. The keys in `config.yml` are no longer read.
 
+- **A unit purchase waits for the database before the item changes hands (auction)** *(fixes H2)* - the purchase ran entirely on a background task, so the money was taken and the item was given without the database having agreed to either. On a server whose database is remote this means the purchase waits for the write.
+
 ### Money
 
 - **The auction bid path charges the bidder and refunds the one it displaced (auction)** *(fixes C1)* - `AuctionManager.bid` now takes the money inside the same lock that moves the auction, and reports what happened instead of answering that it worked.
@@ -59,6 +61,8 @@ player-facing summary of the same release is in
 - **The auction house has pages (gui)** *(fixes F5)* - 45 listings a page, with the page living in the same view as the search, so a player who searched pages through the matches.
 
 - **A purchase message tells you what you bought (auction)** *(fixes L6)* - the count after "of" is what the listing held, and the full-stack message no longer prints the count twice and loses the price.
+
+- **A unit purchase moves the money, the stock and the handover together (auction, economy, database)** *(fixes H2)* - `purchaseUnits` ran its whole body on an async task. It called `addItem` on the buyer's inventory from that thread, which Bukkit does not allow, and it withdrew before the listing's row said the stock was gone, so a database failure in between duplicated the stock after a restart. The buyer's money, the seller's share, the reduced stock and a new `auction_purchases` marker are one transaction now, through `EconomyManager.moveWith`, and the handover is scheduled with `runTask`, the main-thread executor. The marker says `CHARGED` until the handover finishes, and a row that is still `CHARGED` at the next start is handed to the buyer's collection bin by the startup recovery. The marker table ships as schema v9.
 
 - **A toggled-off custom item stays off (scanner)** *(fixes H7)* - the flag survives a restart, the market is told about it, and the sell, auction and web paths refuse the item.
 
@@ -124,6 +128,8 @@ player-facing summary of the same release is in
 
 - **`PriceAdminTest` (market, new file)** - the reset puts the base price back, a reset of one entry leaves the others alone, a snapshot can be restored after the prices moved, and there is nothing to restore when no snapshot was taken.
 
+- **`AuctionPurchaseHandoverTest` (auction, new file)** - the handover does not touch the inventory until the scheduled main-thread task runs, and it runs on the main thread; the listing's row is reduced and the marker says `CHARGED` before the item moves; a purchase the database refuses gives nothing, takes no money and schedules no handover; and a purchase that was paid for but never handed over is finished at the next start.
+
 - **`PurchaseIdempotencyTest`, `SqlitePurchaseIdempotencyTest` (webstore, new files)** - the same key gives the same purchase in both queues, a different key a different one, another player's key is not the same purchase, and a queue file from before the key existed still opens and deduplicates.
 
 - **`MessagesTest` (utils, new file)** - the file is written on the first start, an edited file is what the plugin reads, a key the owner deleted falls back to the packaged default, the owner's config values are copied into the file, and a file that is already there is not overwritten.
@@ -137,9 +143,6 @@ player-facing summary of the same release is in
 
 ### Not in this release
 
-- **H2** *(the cancel-or-fill recovery check)* - the fix needs a persistent marker that says a
-  cancellation was in progress, which is a schema change. The bundled v7 rule does not allow that
-  without an owner ruling, so the item is still open and nothing in this release depends on it.
 - **H11** *(one corrupt `auctions` row can hard-crash the boot)* - a recorded candidate, not
   scheduled work. It does not belong in this release and nothing here depends on it.
 
@@ -158,6 +161,7 @@ change is a single line that a unit test cannot reach.
 | C4 | `EconomyManagerLoadBalanceTest` |
 | C5 | `OrderManagerFillTest` |
 | H1 | `DatabaseConcurrencyTest` |
+| H2 | `AuctionPurchaseHandoverTest` |
 | H4 | `WebBinPurchaseTest`, `DashboardApiHandlerBidTest` |
 | H5 | `PriceParserTest` |
 | H6 | `OrderCancelFillRaceTest` |
@@ -199,7 +203,7 @@ change is a single line that a unit test cannot reach.
 ### Notes
 
 - Every fix above ships with a test that fails on the old code, and every test was mutation-verified: the target line was changed back and the test was watched to fail.
-- `config-version` moved from 2 to 8 over the release. The config is migrated on startup and the console says so. The database schema is at v7 and is migrated on startup as well.
+- `config-version` moved from 2 to 8 over the release. The config is migrated on startup and the console says so. The database schema is at v9 (v8 adds the dashboard's purchase claims, v9 the auction purchase marker) and is migrated on startup as well.
 - The money API was moved onto the honest methods one call site at a time. Each move is in its own commit with its own test, so a money change is never hidden inside a bigger one.
 - The static contract checks in `ci/check_issue_fixes.py` were extended with every fix in this release, and each new contract was mutation-verified as well.
 
