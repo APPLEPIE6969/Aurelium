@@ -102,3 +102,8 @@ SCANNER_PROMPT.md
 ci/candidates.json
 ci/materials.txt
 ci/icon_table.txt
+
+# The mineflayer suite installs its own dependencies in CI, so the installed
+# tree and the lock file it writes are not part of the repository.
+.github/scripts/node_modules/
+.github/scripts/package-lock.json
