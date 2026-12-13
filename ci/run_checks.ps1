@@ -57,6 +57,7 @@ $contracts = @(
     'check_cloud_url_migration.py',
     'check_local_web_security.py',
     'check_spawner_price_key.py',
+    'check_readme_images.py',
     'test_rcon_reconnect.py',
     'test_rcon_log_audit.py',
     'test_db_dialect.py',

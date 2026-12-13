@@ -79,21 +79,21 @@ Automatically discovers custom items from popular third-party plugins:
 
 - **Server Market** - purchase items from the web, delivered instantly in-game
 
-![Web Market](https://cdn.modrinth.com/data/cached_images/b28a02ddb620b4a6b5bc54be95508d4adaabba29.png)
+![Web Market](https://raw.githubusercontent.com/APPLEPIE6969/Aurelium/Latest/docs/images/web-market.png)
 
 - **Auction House** - place bids and buyout items (BIN) from the browser
 
-![Web Auction House](https://cdn.modrinth.com/data/cached_images/d27ae421656ac26b76fbdc269d9ead39b93c471c.png)
+![Web Auction House](https://raw.githubusercontent.com/APPLEPIE6969/Aurelium/Latest/docs/images/web-auction-house.png)
 
 - **Buy Orders** - fulfill player buy orders from your online inventory
 
-![Web Buy Orders](https://cdn.modrinth.com/data/cached_images/709660b24ff769aaaf25b9f1c541577e372c7f6b.png)
+![Web Buy Orders](https://raw.githubusercontent.com/APPLEPIE6969/Aurelium/Latest/docs/images/web-buy-orders.png)
 
 - **Price Tracker** - interactive chart with 7-day history, bezier curves, gradient fills, hover tooltips
 
-![Web Chart](https://cdn.modrinth.com/data/cached_images/6a6c7c0a5e5a3371120a40242bc91baef67cb6ce.png)
+![Web Chart](https://raw.githubusercontent.com/APPLEPIE6969/Aurelium/Latest/docs/images/web-price-tracker.png)
 
-![Web Chart Detail](https://cdn.modrinth.com/data/cached_images/101eff1a2a1ccb5f32ba6ffcc77c752f47dad4b3.png)
+![Web Chart Detail](https://raw.githubusercontent.com/APPLEPIE6969/Aurelium/Latest/docs/images/web-chart-detail.png)
 
 **Web Features:**
 - Live Sync: in-game changes reflect instantly on the web and vice-versa
