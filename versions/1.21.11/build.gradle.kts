@@ -35,7 +35,7 @@ dependencies {
         exclude(group = "org.bukkit", module = "bukkit")
     }
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-    testRuntimeOnly("org.xerial:sqlite-jdbc:3.54.1.0")
+    testRuntimeOnly("org.xerial:sqlite-jdbc:3.55.0.0")
     testRuntimeOnly("net.bytebuddy:byte-buddy-agent:1.18.17")
 }
 

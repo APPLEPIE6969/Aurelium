@@ -47,7 +47,7 @@ subprojects {
             testImplementation("org.mockito:mockito-core:5.25.0")
             testImplementation("org.mockito:mockito-junit-jupiter:5.25.0")
             testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-            testRuntimeOnly("org.xerial:sqlite-jdbc:3.54.1.0")
+            testRuntimeOnly("org.xerial:sqlite-jdbc:3.55.0.0")
             testRuntimeOnly("net.bytebuddy:byte-buddy-agent:1.18.17")
         }
 
