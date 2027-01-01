@@ -30,7 +30,7 @@ dependencies {
     testImplementation("org.mockito:mockito-core:5.25.0")
     testImplementation("org.mockito:mockito-junit-jupiter:5.25.0")
     testImplementation("io.papermc.paper:paper-api:26.1.2.build.74-stable")
-    testImplementation("net.kyori:adventure-api:4.17.0")
+    testImplementation("net.kyori:adventure-api:5.2.0")
     testImplementation("com.github.MilkBowl:VaultAPI:1.7") {
         exclude(group = "org.bukkit", module = "bukkit")
     }
